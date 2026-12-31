@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Air strings</title>
+<meta name="description" content="A browser instrument you play with bare hands in front of a webcam. Pinch and pull to hang a string in mid air, then pluck it. Includes plain-language lessons on how it works.">
+<link rel="canonical" href="https://gauravminhas.com/lab/air-strings/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Air strings: play strings that hang in mid air">
+<meta property="og:description" content="A browser instrument you play with bare hands in front of a webcam. A learning project by Gaurav Minhas.">
+<meta property="og:url" content="https://gauravminhas.com/lab/air-strings/">
+<meta property="og:image" content="https://gauravminhas.com/og-image.png">
+<meta name="author" content="Gaurav Partap Singh Minhas">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one dark world. A wide stage on top (video plus drawn strings), a single reading column of lessons below. */
+:root{
+  color-scheme:dark;
+  --ink:#11131d; --panel:#1a1d2b; --line:#2c3145;
+  --text:#edeae2; --muted:#a2a5b8;
+  --brass:#f1b64a; --pluck:#ff7d5c; --bone:#a9dbe6;
+  --display:"Bricolage Grotesque","Avenir Next","Segoe UI",sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--ink);color:var(--text);font:16px/1.6 var(--body);-webkit-text-size-adjust:100%}
+a{color:var(--brass)}
+button{font:inherit}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+claude-header{display:flex;align-items:center;gap:12px;height:36px;padding:0 16px;border-bottom:1px solid var(--line);
+  --claude-color:var(--text);--claude-background:var(--ink);--claude-font-family:var(--body)}
+.brand{font:700 15px/1 var(--display);letter-spacing:.01em}
+.brand i{display:inline-block;width:18px;height:2px;background:var(--brass);vertical-align:middle;margin-right:8px;border-radius:2px}
+.grow{flex:1}
+.hlink{font-size:13px;color:var(--muted);text-decoration:none}
+.hlink:hover{color:var(--text)}
+</style>
+<claude-header>
+  <span class="brand"><i></i>Air strings</span>
+  <span class="grow"></span>
+  <a class="hlink" href="https://gauravminhas.com/lab/">Side projects</a>
+  <a class="hlink" href="https://github.com/minhasgaurav/ai-side-projects">Code</a>
+</claude-header>
+
+<style>
+.stage{position:relative;width:100%;height:clamp(440px,72svh,780px);background:#0b0d15;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.stage.cam{height:auto;aspect-ratio:16/9;width:min(100%,calc(84svh * 16 / 9));margin:0 auto}
+@media (orientation:portrait){.stage.cam{aspect-ratio:3/4;width:100%;max-height:84svh}}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.intro{position:absolute;left:16px;top:16px;max-width:min(440px,calc(100% - 32px));pointer-events:none;transition:opacity .5s}
+.intro h1{font:700 clamp(28px,5vw,44px)/1.05 var(--display);margin:0 0 8px;text-wrap:balance}
+.intro p{margin:0;color:var(--text);max-width:38ch;text-shadow:0 1px 8px #000a}
+.intro.dim{opacity:0}
+.hud{position:absolute;right:16px;top:16px;width:min(270px,58%);font:12px/1.5 var(--mono);color:var(--muted);
+  background:#0b0d15cc;border:1px solid var(--line);border-radius:6px;padding:8px 10px;pointer-events:none}
+.hud b{color:var(--text);font-weight:500}
+.hud .live{color:var(--pluck)}
+.hud ol{list-style:none;margin:6px 0 0;padding:6px 0 0;border-top:1px solid var(--line);min-height:5.6em}
+.hud li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hud li:last-child{color:var(--brass)}
+.tools{position:absolute;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools button{border:1px solid var(--line);background:#161927ee;color:var(--text);border-radius:999px;padding:9px 16px;cursor:pointer;font-weight:500}
+.tools button:hover{border-color:var(--muted)}
+.tools button.primary{background:var(--brass);border-color:var(--brass);color:#1c1503;font-weight:600}
+.tools button[aria-pressed="true"]{border-color:var(--pluck);color:var(--pluck)}
+.tools button[hidden]{display:none}
+.tools button.rec{border-color:#ff4d4d;color:#fff;background:#b3262bee;font-variant-numeric:tabular-nums}
+.tools button.rec::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#fff;margin-right:8px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+.status{flex-basis:100%;margin:0;font-size:14px;color:var(--text);text-shadow:0 1px 8px #000c;min-height:1.6em}
+@media (max-width:520px){.hud{display:none}}
+</style>
+<section class="stage" id="stage" aria-label="Instrument">
+  <video id="cam" playsinline muted></video>
+  <canvas id="view"></canvas>
+  <div class="intro" id="intro">
+    <h1>Play strings that hang in mid air</h1>
+    <p>Three strings are ready. Sweep your mouse or finger across them. With a webcam, your bare hands become the instrument.</p>
+  </div>
+  <div class="hud" id="hud" aria-hidden="true">
+    <div><b id="hudMode">touch mode</b> <span id="hudStats"></span></div>
+    <ol id="hudLog"></ol>
+  </div>
+  <div class="tools">
+    <p class="status" id="status" role="status"></p>
+    <button class="primary" id="camBtn" type="button">Start camera</button>
+    <button id="drawBtn" type="button" aria-pressed="false">Draw a string</button>
+    <button id="undoBtn" type="button">Undo</button>
+    <button id="clearBtn" type="button">Clear</button>
+    <button id="recBtn" type="button" aria-pressed="false">Record</button>
+    <button id="saveBtn" type="button" hidden>Save recording</button>
+  </div>
+</section>
+
+<style>
+.read{max-width:720px;margin:0 auto;padding:40px 16px 72px}
+.read h2{font:700 26px/1.2 var(--display);margin:48px 0 12px;text-wrap:balance}
+.read h2:first-child{margin-top:0}
+.read h3{font:600 17px/1.3 var(--body);margin:24px 0 6px;color:var(--brass)}
+.read p,.read li{max-width:65ch}
+.read p{margin:0 0 12px}
+.read ol,.read ul{margin:0 0 12px;padding-left:22px}
+.read li{margin-bottom:6px}
+.lead{color:var(--muted)}
+.steps{counter-reset:s;list-style:none;padding:0!important;display:grid;gap:10px}
+.steps li{counter-increment:s;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px 12px 48px;position:relative;margin:0;max-width:none}
+.steps li::before{content:counter(s);position:absolute;left:14px;top:12px;font:500 14px/1.6 var(--mono);color:var(--brass)}
+.steps b{display:block}
+code,.num{font-family:var(--mono);font-size:.92em;font-variant-numeric:tabular-nums}
+code{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.ruler{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel);margin:12px 0 6px}
+.ruler table{border-collapse:collapse;font:13px/1.4 var(--mono);font-variant-numeric:tabular-nums}
+.ruler th,.ruler td{padding:7px 9px;text-align:center;white-space:nowrap;border-right:1px solid var(--line)}
+.ruler th{color:var(--brass);font-weight:500}
+.ruler td{color:var(--muted)}
+.ruler th:first-child,.ruler td:first-child{position:sticky;left:0;background:var(--panel);color:var(--text);text-align:left}
+.cap{font-size:14px;color:var(--muted)}
+dl{margin:0;display:grid;gap:10px}
+dt{font-weight:600}
+dd{margin:0;color:var(--muted);max-width:65ch}
+.foot{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+</style>
+<main class="read">
+
+  <h2>How to play</h2>
+  <ol class="steps">
+    <li><b>Start the camera.</b> Sit so both hands fit in the picture. Good light helps a lot.</li>
+    <li><b>Make a string.</b> Touch thumb to index finger on both hands, pull your hands apart, then open your fingers. The string stays where you left it. Without the pull, no string is made. The page holds 12 strings. A thirteenth replaces the oldest.</li>
+    <li><b>Choose the note.</b> A long string sounds low. A short string sounds high. The note name shows while you stretch.</li>
+    <li><b>Pluck.</b> Pass any open fingertip through a string. A fast finger is louder and brighter. A pinched hand passes through silently, so pinch to move without playing.</li>
+  </ol>
+  <p class="cap">No camera on this device? Use Draw a string, drag to place one, then sweep across it.</p>
+  <p class="cap">Press Record to film a take. The video holds the stage picture and the instrument's sound. Your microphone is not used. A take stops by itself after five minutes.</p>
+
+  <h2>The whole idea in one line</h2>
+  <p>A camera finds your hands, a small program turns finger positions into strings and plucks, and the computer builds each sound from arithmetic. Nothing is recorded and nothing is sent anywhere. It all runs inside this browser tab.</p>
+
+  <h2>Lesson 1. How the computer sees your hands</h2>
+  <p class="lead">The field is called computer vision: software that makes sense of pictures.</p>
+  <h3>Video is a stack of photos</h3>
+  <p>A webcam sends about 30 photos every second. Each photo is called a frame. The program looks at one frame at a time.</p>
+  <h3>A model finds the hand</h3>
+  <p>A model is a program that learned a skill from examples instead of being given rules. Google trained one on a very large set of hand photos and released it for free under the name MediaPipe. This page uses that model. Give it a frame and it answers with 21 points for each hand: the wrist, every knuckle, every joint and every fingertip. Those points are called landmarks. They are the dots drawn on your hands.</p>
+  <h3>Each point is just two numbers</h3>
+  <p>A landmark is a position: how far across the picture and how far down, each written as a number from 0 to 1. So <code>0.5, 0.5</code> is the exact center. Once a hand is 21 pairs of numbers, everything after this is school geometry.</p>
+  <h3>Spotting a pinch</h3>
+  <p>The program measures the distance between the thumb tip and the index tip. If it is small, you are pinching. There is one catch. A hand close to the camera looks big, so every distance looks big. To be fair to near and far hands, the program divides the fingertip gap by the size of the palm. A gap under about a third of the palm counts as a pinch.</p>
+  <h3>Why it feels instant</h3>
+  <p>The model needs roughly 10 to 30 thousandths of a second per frame on an ordinary laptop. That is faster than the camera delivers frames, so the dots keep up with your hands.</p>
+
+  <h2>Lesson 2. How a gesture becomes a note</h2>
+  <p class="lead">This part is plain logic. No learning model is involved.</p>
+  <h3>Making a string</h3>
+  <p>The program keeps asking one question on every frame: are both hands pinching right now? When the answer turns to yes, it starts a string between the two pinch points and keeps redrawing it as you move. When either hand opens, it saves the string in a list. A string is nothing more than two points and a note.</p>
+  <h3>Length picks the note</h3>
+  <p>On a guitar or a harp, longer strings sound lower. The page copies that rule. It measures your string as a share of the screen width and picks one of 24 notes. The longest gives the lowest note, C2. The shortest gives the highest, G6.</p>
+  <div class="ruler" id="ruler" tabindex="0" aria-label="The 24 notes, from longest string to shortest"></div>
+  <p class="cap">Hz means vibrations per second. Each step to the right is a shorter string and a higher note.</p>
+  <h3>Why only five note names</h3>
+  <p>A piano has 12 different notes before the pattern repeats. Pick any 12 at random and some pairs will clash. This instrument uses only five of them: C, D, E flat, G and A flat. Those five were chosen because they sit well together, so whatever you pluck sounds intended. Many folk traditions use five note scales for the same reason. The five repeat across almost five octaves, which is how five names become 24 notes.</p>
+  <h3>Detecting a pluck</h3>
+  <p>For every fingertip the program remembers where it was on the previous frame. Draw a short line from the old position to the new one. If that short line crosses a string, the finger passed through it, and the string plays. This is the same test a video game uses to tell whether a ball crossed a goal line.</p>
+  <h3>Speed sets the feel</h3>
+  <p>Distance moved divided by time passed gives the finger's speed. A fast pass plays loud with a sharp, bright attack. A slow pass plays soft and mellow.</p>
+
+  <h2>Lesson 3. How the sound is made</h2>
+  <p class="lead">Making sound from arithmetic is called synthesis. The page contains no audio files.</p>
+  <h3>Sound is vibration</h3>
+  <p>A speaker pushes air back and forth. Do it 220 times a second and you hear the note A below middle C. Do it faster and the note is higher. That count per second is the frequency, measured in hertz.</p>
+  <h3>A computer stores sound as a list of numbers</h3>
+  <p>Each number says where the speaker cone should be at one instant. This page uses about 44,100 numbers for every second of sound. Each number is called a sample.</p>
+  <h3>The plucked string recipe</h3>
+  <p>The method is called Karplus-Strong, after the two people who published it in 1983. It needs four steps.</p>
+  <ol>
+    <li>Work out how many samples one vibration lasts. For 220 hertz that is 44,100 divided by 220, about 200 samples.</li>
+    <li>Fill those 200 slots with random numbers. Played alone this is a tiny burst of hiss. It stands in for the messy moment when a finger leaves a string.</li>
+    <li>Repeat the 200 slots again and again. Repeating a pattern 220 times a second is what gives it a pitch.</li>
+    <li>On every repeat, replace each number with the average of itself and its neighbor. Averaging smooths the jagged hiss a little each time around.</li>
+  </ol>
+  <p>The result starts bright and noisy, then becomes pure and quiet as it fades. A real string behaves the same way, which is why this simple loop sounds so convincing. A faster finger starts with a harsher burst, so the note is brighter.</p>
+  <h3>Getting it to the speakers</h3>
+  <p>Browsers include a sound toolkit called the Web Audio API. The page hands it the finished list of samples, adds a touch of room echo, places the note left or right to match where the string sits on screen, and plays it.</p>
+
+  <h2>Lesson 4. How the picture is drawn</h2>
+  <p>The browser has a drawing surface called a canvas. About 60 times a second the page wipes it and redraws everything: the camera frame, the dots and bones of each hand, and every string. The camera picture is flipped left to right so it behaves like a mirror. A plucked string is drawn with a wobble that shrinks over about a second, timed to match the fading sound.</p>
+
+  <h2>Words to know</h2>
+  <dl>
+    <div><dt>Computer vision</dt><dd>Software that understands images or video.</dd></div>
+    <div><dt>Model</dt><dd>A program that learned a skill from many examples.</dd></div>
+    <div><dt>Landmark</dt><dd>One named point a model finds, such as the tip of the index finger.</dd></div>
+    <div><dt>Frame</dt><dd>A single photo from a video stream.</dd></div>
+    <div><dt>Frequency</dt><dd>Vibrations per second, in hertz. Higher frequency means a higher note.</dd></div>
+    <div><dt>Sample</dt><dd>One number in the long list that makes up digital sound.</dd></div>
+    <div><dt>Synthesis</dt><dd>Building a sound from arithmetic instead of playing a recording.</dd></div>
+    <div><dt>Scale</dt><dd>A chosen set of notes that work together.</dd></div>
+    <div><dt>Octave</dt><dd>The jump to the same note name at double the frequency.</dd></div>
+    <div><dt>Canvas</dt><dd>The browser's built in surface for drawing shapes and images.</dd></div>
+    <div><dt>API</dt><dd>A ready made set of commands one program offers to another.</dd></div>
+    <div><dt>Creative coding</dt><dd>Writing software to make art or instruments instead of business tools.</dd></div>
+  </dl>
+
+  <h2>Things to try</h2>
+  <ul>
+    <li>Make one long string and one short string. Pluck them in turn and listen to the gap between them.</li>
+    <li>Pass a finger through the same string slowly, then quickly. The note stays the same and the character changes.</li>
+    <li>Build five strings in a fan, each a little shorter than the last, and run a finger across all of them.</li>
+    <li>Move a hand toward the camera while pinching. The pinch still registers, because the test compares the gap with the palm.</li>
+  </ul>
+
+  <p class="foot">A learning project by Gaurav Minhas. The idea comes from <a href="https://www.instagram.com/reel/DhhuCjoB6ds/">a reel by yurii17k</a>, who described the method in his comments. This is an independent build from that description. Hand tracking by Google MediaPipe.</p>
+</main>
+
+<script>
+"use strict";
+/* ---------- notes ---------- */
+var SCALE = [0, 2, 3, 7, 8];                       // C, D, E flat, G, A flat
+var NAMES = ["C","C#","D","E\u266d","E","F","F#","G","A\u266d","A","B\u266d","B"];
+var NOTES = [];
+for (var ni = 0; ni < 24; ni++) {
+  var midi = 36 + 12 * Math.floor(ni / 5) + SCALE[ni % 5];   // 36 is C2
+  NOTES.push({ midi: midi, name: NAMES[midi % 12] + (Math.floor(midi / 12) - 1), freq: 440 * Math.pow(2, (midi - 69) / 12) });
+}
+var MIN_LEN = 0.08, MAX_LEN = 0.80;                // string length as a share of stage width
+function noteIndexForLength(len) {
+  var t = Math.min(1, Math.max(0, (len - MIN_LEN) / (MAX_LEN - MIN_LEN)));
+  return Math.round((1 - t) * 23);                 // longer string, lower note
+}
+
+/* ---------- sound: Karplus-Strong ---------- */
+function ksSamples(freq, sr, seconds, bright, decay, rnd) {
+  rnd = rnd || Math.random;
+  var n = Math.floor(sr * seconds), y = new Float32Array(n);
+  var L = sr / freq - 0.5, Li = Math.floor(L), fr = L - Li;   // the averaging step adds half a sample of delay
+  var m = Li + 2, lp = 0, a = 0.12 + 0.88 * bright, mean = 0, peak = 0, i;
+  for (i = 0; i < m; i++) { lp += a * ((rnd() * 2 - 1) - lp); y[i] = lp; mean += lp; }
+  mean /= m;
+  for (i = 0; i < m; i++) { y[i] -= mean; peak = Math.max(peak, Math.abs(y[i])); }
+  for (i = 0; i < m; i++) y[i] /= (peak || 1);
+  var xp = (1 - fr) * y[1] + fr * y[0];
+  for (i = m; i < n; i++) {
+    var x = (1 - fr) * y[i - Li] + fr * y[i - Li - 1];
+    y[i] = decay * 0.5 * (x + xp);
+    xp = x;
+  }
+  var fade = Math.min(n, Math.floor(sr * 0.08));
+  for (i = 0; i < fade; i++) y[n - 1 - i] *= i / fade;
+  return y;
+}
+
+var ac = null, bus = null, recDest = null;
+function initAudio() {
+  if (ac) { if (ac.state === "suspended") ac.resume().catch(function(){}); return; }
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  try {
+    ac = new AC();
+    bus = ac.createGain(); bus.gain.value = 0.55;
+    var comp = ac.createDynamicsCompressor();
+    var verb = ac.createConvolver(), wet = ac.createGain(); wet.gain.value = 0.2;
+    var len = Math.floor(ac.sampleRate * 2.2), ir = ac.createBuffer(2, len, ac.sampleRate);
+    for (var c = 0; c < 2; c++) { var d = ir.getChannelData(c); for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    verb.buffer = ir;
+    bus.connect(comp); bus.connect(verb); verb.connect(wet); wet.connect(comp); comp.connect(ac.destination);
+    if (ac.createMediaStreamDestination) { recDest = ac.createMediaStreamDestination(); comp.connect(recDest); }   // feeds the recorder
+  } catch (e) { ac = null; }
+}
+function playNote(idx, vel, pan) {
+  if (!ac || !bus) return;
+  var note = NOTES[idx], k = idx / 23;
+  var seconds = 3.6 - 1.6 * k, decay = 0.9955 + 0.0043 * k;
+  var data = ksSamples(note.freq, ac.sampleRate, seconds, vel, decay);
+  var buf = ac.createBuffer(1, data.length, ac.sampleRate);
+  buf.getChannelData(0).set(data);
+  var src = ac.createBufferSource(); src.buffer = buf;
+  var lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1200 + 9000 * vel;
+  var g = ac.createGain(); g.gain.value = 0.25 + 0.75 * vel;
+  src.connect(lp); lp.connect(g);
+  if (ac.createStereoPanner) { var p = ac.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); p.connect(bus); }
+  else g.connect(bus);
+  src.start();
+}
+
+/* ---------- state ---------- */
+var $ = function (id) { return document.getElementById(id); };
+var stage = $("stage"), canvas = $("view"), ctx = canvas.getContext("2d"), video = $("cam");
+var W = 1, H = 1, DPR = 1;
+var mode = "touch";                 // "touch" or "camera"
+var strings = [];                   // {ax, ay, bx, by, idx, born, hitAt, amp}
+var draft = null;                   // string being stretched
+var handsNow = [];                  // latest tracked hands, in stage coordinates
+var prevTips = {};                  // last fingertip positions, per hand
+var pinchState = {};
+var drawMode = false;
+var pointer = { x: 0, y: 0, seen: false, down: false, prev: null, t: 0 };
+var logLines = [], inferMs = 0, fps = 0, played = false;
+var MAX_STRINGS = 12;
+var DEMO = [
+  { ax: 0.14, ay: 0.63, bx: 0.86, by: 0.53 },
+  { ax: 0.28, ay: 0.51, bx: 0.82, by: 0.43 },
+  { ax: 0.48, ay: 0.41, bx: 0.80, by: 0.35 }
+];
+
+function lenOf(ax, ay, bx, by) { return Math.hypot((bx - ax) * W, (by - ay) * H) / W; }
+function addString(ax, ay, bx, by, quiet) {
+  var len = lenOf(ax, ay, bx, by);
+  if (len < MIN_LEN) return null;
+  var s = { ax: ax, ay: ay, bx: bx, by: by, idx: noteIndexForLength(len), born: performance.now(), hitAt: -1e9, amp: 0 };
+  strings.push(s);
+  var dropped = strings.length > MAX_STRINGS ? strings.shift() : null;
+  if (!quiet) log("let go", "string " + NOTES[s.idx].name);
+  if (dropped) { log("limit of " + MAX_STRINGS, "oldest " + NOTES[dropped.idx].name + " removed"); setStatus("You have " + MAX_STRINGS + " strings, the most the page holds. The oldest one was removed to make room."); }
+  return s;
+}
+function loadDemo() { strings = []; DEMO.forEach(function (d) { addString(d.ax, d.ay, d.bx, d.by, true); }); strings.forEach(function (s) { s.born = -1e9; }); }
+function log(a, b) { logLines.push("> " + a + "  \u2192  " + b); if (logLines.length > 4) logLines.shift(); renderLog(); }
+function renderLog() {
+  var ol = $("hudLog"); ol.textContent = "";
+  logLines.forEach(function (t) { var li = document.createElement("li"); li.textContent = t; ol.appendChild(li); });
+}
+function setStatus(t) { $("status").textContent = t; }
+
+/* ---------- plucking ---------- */
+function crossing(p, q, s) {      // does the move p to q cross string s? returns position along the string, or -1
+  var rx = q.x - p.x, ry = q.y - p.y, sx = s.bx - s.ax, sy = s.by - s.ay;
+  var d = rx * sy - ry * sx;
+  if (Math.abs(d) < 1e-12) return -1;
+  var t = ((s.ax - p.x) * sy - (s.ay - p.y) * sx) / d;
+  var u = ((s.ax - p.x) * ry - (s.ay - p.y) * rx) / d;
+  return (t >= 0 && t <= 1 && u >= 0.03 && u <= 0.97) ? u : -1;
+}
+function tryPluck(p, q, dt, now) {
+  var moved = Math.hypot((q.x - p.x) * W, (q.y - p.y) * H) / W;
+  if (moved <= 0 || moved > 0.3) return;            // ignore jumps from tracking glitches
+  var speed = moved / Math.max(dt, 0.004);          // stage widths per second
+  var vel = Math.max(0.15, Math.min(1, speed / 2.6));
+  for (var i = 0; i < strings.length; i++) {
+    var s = strings[i];
+    if (now - s.born < 350 || now - s.hitAt < 90) continue;
+    var u = crossing(p, q, s);
+    if (u < 0) continue;
+    s.hitAt = now; s.amp = vel;
+    playNote(s.idx, vel, ((s.ax + s.bx) / 2) * 2 - 1);
+    log("finger crosses", "play " + NOTES[s.idx].name);
+    if (!played) { played = true; $("intro").classList.add("dim"); }
+  }
+}
+
+/* ---------- hands ---------- */
+var TIPS = [4, 8, 12, 16, 20];
+var BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+var lastHandsAt = 0, bothSince = 0;
+function onResults(res) {
+  if (pendingFrame) { shownFrame = pendingFrame; pendingFrame = null; }
+  var now = performance.now(), dt = (now - lastHandsAt) / 1000; lastHandsAt = now;
+  var vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
+  var sc = Math.max(W / vw, H / vh), ox = (W - vw * sc) / 2, oy = (H - vh * sc) / 2;
+  var list = res.multiHandLandmarks || [], sides = res.multiHandedness || [], out = [], used = {};
+  for (var h = 0; h < list.length; h++) {
+    var key = (sides[h] && sides[h].label) || ("hand" + h);
+    if (used[key]) key = key + h; used[key] = 1;
+    var pts = list[h].map(function (l) { return { x: (ox + (1 - l.x) * vw * sc) / W, y: (oy + l.y * vh * sc) / H }; });
+    var palm = Math.hypot((pts[0].x - pts[9].x) * W, (pts[0].y - pts[9].y) * H) || 1;
+    var gap = Math.hypot((pts[4].x - pts[8].x) * W, (pts[4].y - pts[8].y) * H) / palm;
+    var was = !!pinchState[key], is = was ? gap < 0.42 : gap < 0.22;   // two thresholds stop flicker
+    pinchState[key] = is;
+    out.push({ key: key, pts: pts, pinch: is, at: { x: (pts[4].x + pts[8].x) / 2, y: (pts[4].y + pts[8].y) / 2 } });
+  }
+  handsNow = out;
+
+  // stretching a string
+  var both = out.length === 2 && out[0].pinch && out[1].pinch;
+  if (!both) bothSince = 0; else if (!bothSince) bothSince = now;
+  if (both && !draft && now - bothSince < 220) both = false;      // a pinch must be held briefly, so a passing pose does not start a string
+  if (both) {
+    if (!draft) { draft = { t0: now, src: "hands" }; log("both hands pinch", "pull a string"); }
+    draft.ax = out[0].at.x; draft.ay = out[0].at.y; draft.bx = out[1].at.x; draft.by = out[1].at.y; draft.seen = now;
+    var dl = lenOf(draft.ax, draft.ay, draft.bx, draft.by);
+    if (draft.len0 === undefined) draft.len0 = dl;
+    draft.grow = Math.max(draft.grow || 0, dl - draft.len0);   // how far the hands have pulled apart
+  } else if (draft && draft.src === "hands") {
+    var released = out.some(function (o) { return !o.pinch; });
+    if (released || now - draft.seen > 300) {
+      // Only a real pull makes a string. Fingers that just touch where they are do nothing.
+      if (now - draft.t0 > 120 && draft.grow >= 0.05) addString(draft.ax, draft.ay, draft.bx, draft.by);
+      else log("no pull", "no string");
+      draft = null;
+    }
+  }
+
+  // plucking with open hands
+  var next = {};
+  out.forEach(function (o) {
+    next[o.key] = TIPS.map(function (t) { return o.pts[t]; });
+    var before = prevTips[o.key];
+    if (!before || o.pinch || dt > 0.25) return;
+    for (var i = 0; i < TIPS.length; i++) tryPluck(before[i], next[o.key][i], dt, now);
+  });
+  prevTips = next;
+}
+
+/* ---------- hand tracker (Google MediaPipe Hands) ---------- */
+var MP = "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240";
+var trackerP = null, tracker = null, trackerState = "idle", trackerWhy = "";
+function loadScript(src) {
+  return new Promise(function (ok, fail) {
+    var s = document.createElement("script"); s.src = src; s.crossOrigin = "anonymous";
+    s.onload = ok; s.onerror = function () { fail(new Error("script blocked")); };
+    document.head.appendChild(s);
+  });
+}
+function initTracker() {
+  if (trackerP) return trackerP;
+  trackerState = "loading";
+  trackerP = loadScript(MP + "/hands.js").then(function () {
+    var h = new window.Hands({ locateFile: function (f) { return MP + "/" + f; } });
+    var phone = window.matchMedia && matchMedia("(pointer:coarse)").matches;   // phones get the lighter, faster model
+    h.setOptions({ maxNumHands: 2, modelComplexity: phone ? 0 : 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+    h.onResults(onResults);
+    return h.initialize().then(function () { tracker = h; trackerState = "ready"; document.documentElement.dataset.tracker = "ready"; return h; });
+  }).catch(function (e) {
+    trackerState = "failed"; document.documentElement.dataset.tracker = "failed";
+    // Work out why, so the page can say it plainly.
+    if (!window.Hands) trackerWhy = "script blocked";
+    else fetch(MP + "/hands.binarypb").then(function (r) { trackerWhy = r.ok ? "could not start" : "download refused"; }, function () { trackerWhy = "downloads blocked by this page"; });
+    throw e;
+  });
+  return trackerP;
+}
+
+var stream = null;
+function stopCamera(msg) {
+  if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+  stream = null; video.srcObject = null; mode = "touch"; handsNow = []; prevTips = {}; draft = null; shownFrame = null; bothSince = 0;
+  stage.classList.remove("cam"); resize();
+  $("camBtn").textContent = "Start camera"; $("camBtn").disabled = false; $("camBtn").classList.add("primary");
+  $("drawBtn").hidden = false; $("hudMode").textContent = "touch mode"; $("hudMode").className = "";
+  setStatus(msg || "Camera stopped.");
+}
+function startCamera() {
+  initAudio();
+  if (mode === "camera") { stopCamera(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setStatus("This browser cannot open a camera here. Keep playing by touch or mouse."); return; }
+  $("camBtn").disabled = true; setStatus("Opening the camera and loading the hand tracker.");
+  var camP = navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  var trP = initTracker();
+  trP.catch(function(){});
+  camP.then(function (st) {
+    stream = st;
+    return trP.then(function () {
+      video.srcObject = st;
+      return video.play();
+    }).then(function () {
+      mode = "camera"; strings = []; draft = null; drawMode = false; shownFrame = null;
+      stage.classList.add("cam"); resize();
+      $("drawBtn").hidden = true; $("drawBtn").setAttribute("aria-pressed", "false"); $("drawBtn").textContent = "Draw a string";
+      $("camBtn").disabled = false; $("camBtn").textContent = "Stop camera"; $("camBtn").classList.remove("primary");
+      $("hudMode").textContent = "\u25cf camera live"; $("hudMode").className = "live";
+      $("intro").classList.add("dim");
+      setStatus("Pinch thumb and index finger on both hands, pull apart, then open your fingers.");
+      trackLoop();
+    }, function () {
+      stopCamera("Hand tracking is blocked on this page, so the camera was switched off again. Keep playing by touch or mouse.");
+    });
+  }, function (e) {
+    $("camBtn").disabled = false;
+    var why = e && e.name === "NotFoundError" ? "No camera was found." : "The camera is not available here.";
+    setStatus(why + " Keep playing by touch or mouse. Hand tracking works in a desktop browser with a webcam.");
+  });
+}
+var busy = false, frames = [document.createElement("canvas"), document.createElement("canvas")], frameIdx = 0, pendingFrame = null, shownFrame = null;
+function trackLoop() {
+  if (mode !== "camera") return;
+  if (!busy && video.readyState >= 2 && video.videoWidth) {
+    busy = true; var t0 = performance.now();
+    // Copy the camera frame, analyse the copy, and show that same copy. Dots and hands then always match.
+    var fc = frames[frameIdx = 1 - frameIdx];
+    if (fc.width !== video.videoWidth || fc.height !== video.videoHeight) { fc.width = video.videoWidth; fc.height = video.videoHeight; }
+    fc.getContext("2d").drawImage(video, 0, 0);
+    pendingFrame = fc;
+    tracker.send({ image: fc }).then(function () { inferMs = performance.now() - t0; busy = false; }, function () { busy = false; });
+  }
+  requestAnimationFrame(trackLoop);
+}
+
+/* ---------- mouse and touch ---------- */
+function stagePoint(e) { var r = stage.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; }
+stage.addEventListener("pointerdown", function (e) {
+  if (e.target.closest("button")) return;
+  initAudio();
+  var p = stagePoint(e); pointer.down = true; pointer.seen = true; pointer.x = p.x; pointer.y = p.y; pointer.prev = p; pointer.t = performance.now();
+  if (drawMode) draft = { src: "pointer", ax: p.x, ay: p.y, bx: p.x, by: p.y, t0: pointer.t };
+  try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+});
+stage.addEventListener("pointermove", function (e) {
+  var p = stagePoint(e), now = performance.now();
+  pointer.seen = true; pointer.x = p.x; pointer.y = p.y;
+  if (draft && draft.src === "pointer") { draft.bx = p.x; draft.by = p.y; }
+  else if (pointer.prev && (pointer.down || e.pointerType === "mouse")) tryPluck(pointer.prev, p, (now - pointer.t) / 1000, now);
+  pointer.prev = p; pointer.t = now;
+});
+function pointerEnd() {
+  pointer.down = false; pointer.prev = null;
+  if (draft && draft.src === "pointer") {
+    if (!addString(draft.ax, draft.ay, draft.bx, draft.by)) setStatus("That string was too short. Drag a longer line.");
+    else setStatus("String placed. Draw another, or press Play strings and sweep across it.");
+    draft = null;
+  }
+}
+stage.addEventListener("pointerup", pointerEnd);
+stage.addEventListener("pointercancel", pointerEnd);
+stage.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !pointer.down) { pointer.prev = null; pointer.seen = false; } });
+
+$("camBtn").addEventListener("click", startCamera);
+$("drawBtn").addEventListener("click", function () {
+  initAudio(); drawMode = !drawMode;
+  this.setAttribute("aria-pressed", String(drawMode));
+  this.textContent = drawMode ? "Play strings" : "Draw a string";
+  setStatus(drawMode ? "Drag anywhere on the stage to place a string. Longer is lower." : "Sweep across a string to pluck it.");
+});
+$("undoBtn").addEventListener("click", function () { var s = strings.pop(); if (s) log("removed", "string " + NOTES[s.idx].name); });
+$("clearBtn").addEventListener("click", function () { strings = []; draft = null; log("cleared", "all strings"); });
+
+/* ---------- recording ---------- */
+var recorder = null, recChunks = [], recStart = 0, recBlob = null, recName = "", recTimer = 0;
+var REC_TYPES = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+var REC_LIMIT = 5 * 60 * 1000;
+function pad(n) { return (n < 10 ? "0" : "") + n; }
+function recLabel() {
+  var s = Math.floor((performance.now() - recStart) / 1000);
+  $("recBtn").textContent = "Stop " + Math.floor(s / 60) + ":" + pad(s % 60);
+}
+function startRecording() {
+  initAudio();
+  if (!window.MediaRecorder || !canvas.captureStream) { setStatus("This browser cannot record video. Chrome on a laptop can."); return; }
+  var type = ""; for (var i = 0; i < REC_TYPES.length; i++) if (MediaRecorder.isTypeSupported(REC_TYPES[i])) { type = REC_TYPES[i]; break; }
+  var out;
+  try {
+    out = canvas.captureStream(30);
+    if (recDest) recDest.stream.getAudioTracks().forEach(function (t) { out.addTrack(t); });
+    recorder = new MediaRecorder(out, type ? { mimeType: type, videoBitsPerSecond: 6000000, audioBitsPerSecond: 160000 } : undefined);
+  } catch (e) { recorder = null; setStatus("Recording could not start in this browser."); return; }
+  recChunks = []; recBlob = null; $("saveBtn").hidden = true;
+  recorder.ondataavailable = function (e) { if (e.data && e.data.size) recChunks.push(e.data); };
+  recorder.onstop = function () {
+    clearInterval(recTimer); clearTimeout(recorder && recorder.cap);
+    out.getVideoTracks().forEach(function (t) { t.stop(); });
+    var mime = (recorder && recorder.mimeType) || type || "video/webm", d = new Date();
+    recBlob = new Blob(recChunks, { type: mime.split(";")[0] }); recChunks = []; recorder = null;
+    recName = "air-strings-" + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + (mime.indexOf("mp4") >= 0 ? ".mp4" : ".webm");
+    var b = $("recBtn"); b.classList.remove("rec"); b.setAttribute("aria-pressed", "false"); b.textContent = "Record";
+    if (!recBlob.size) { setStatus("Nothing was captured. Try recording again."); return; }
+    $("saveBtn").hidden = false;
+    log("recording stopped", (recBlob.size / 1048576).toFixed(1) + " MB");
+    if (window.claude && window.claude.use) setStatus("Take captured. Press Save recording to keep it.");
+    else saveRecording();
+  };
+  recorder.start(1000); recStart = performance.now();
+  recorder.cap = setTimeout(stopRecording, REC_LIMIT);
+  var b = $("recBtn"); b.classList.add("rec"); b.setAttribute("aria-pressed", "true"); recLabel();
+  recTimer = setInterval(recLabel, 500);
+  setStatus("Recording the stage and the instrument's sound. Press Stop when you are done.");
+  log("recording", "started");
+}
+function stopRecording() { if (recorder && recorder.state !== "inactive") recorder.stop(); }
+function saveRecording() {
+  if (!recBlob) return;
+  if (window.claude && window.claude.use) {
+    window.claude.use("downloads").then(function (d) {
+      if (!d) { setStatus("Saving files is not available in this view. Use the standalone page on a laptop."); return; }
+      return d.save({ filename: recName, data: recBlob }).then(function () { setStatus("Saved " + recName + "."); });
+    }).catch(function () { setStatus("The save was declined. Press Save recording to try again."); });
+    return;
+  }
+  var url = URL.createObjectURL(recBlob), a = document.createElement("a");
+  a.href = url; a.download = recName; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  setStatus("Saved " + recName + " to your Downloads folder. Press Save recording if it did not appear.");
+}
+$("recBtn").addEventListener("click", function () { if (recorder) stopRecording(); else startRecording(); });
+$("saveBtn").addEventListener("click", saveRecording);
+
+/* ---------- drawing ---------- */
+function resize() {
+  var r = stage.getBoundingClientRect(); DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = Math.max(1, r.width); H = Math.max(1, r.height);
+  if (mode === "camera") DPR = Math.min(DPR, 1280 / W);   // a 1280 wide picture keeps drawing and recording smooth
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+}
+function drawBackdrop() {
+  if (mode === "camera" && video.readyState >= 2) {
+    var pic = shownFrame || video;
+    var vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(W / vw, H / vh);
+    ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1);
+    ctx.drawImage(pic, (W - vw * sc) / 2, (H - vh * sc) / 2, vw * sc, vh * sc);
+    ctx.restore();
+    ctx.fillStyle = "rgba(11,13,21,0.38)"; ctx.fillRect(0, 0, W, H);
+    return;
+  }
+  var g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, "#161a2b"); g.addColorStop(1, "#0b0d15");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "rgba(169,219,230,0.05)"; ctx.lineWidth = 1; ctx.beginPath();
+  for (var x = 0; x < W; x += 48) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); }
+  for (var y = 0; y < H; y += 48) { ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); }
+  ctx.stroke();
+}
+function drawString(s, now, ghost) {
+  var ax = s.ax * W, ay = s.ay * H, bx = s.bx * W, by = s.by * H;
+  var dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+  var idx = ghost ? noteIndexForLength(len / W) : s.idx;
+  var age = (now - (s.hitAt || -1e9)) / 1000, life = ghost ? 0 : (s.amp || 0) * Math.exp(-age * 3.2);
+  var wob = life * Math.min(16, 4 + len * 0.03) * Math.cos(age * (30 + idx * 2.2));
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.strokeStyle = ghost ? "rgba(241,182,74,0.75)" : (life > 0.04 ? "#ffd58a" : "#f1b64a");
+  if (life > 0.04) { ctx.shadowColor = "#ff7d5c"; ctx.shadowBlur = 6 + life * 22; }
+  ctx.lineWidth = ghost ? 2 : Math.max(1.6, 4.2 - idx * 0.1);
+  if (ghost) ctx.setLineDash([8, 8]);
+  ctx.beginPath();
+  for (var i = 0; i <= 28; i++) {
+    var t = i / 28, off = Math.sin(Math.PI * t) * wob, x = ax + dx * t + nx * off, y = ay + dy * t + ny * off;
+    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  }
+  ctx.stroke(); ctx.setLineDash([]); ctx.shadowBlur = 0;
+  ctx.fillStyle = "#f1b64a";
+  ctx.beginPath(); ctx.arc(ax, ay, 3.5, 0, 6.3); ctx.arc(bx, by, 3.5, 0, 6.3); ctx.fill();
+  var label = len / W < MIN_LEN ? "too short" : NOTES[idx].name, mx = (ax + bx) / 2, my = (ay + by) / 2 - 14;
+  ctx.font = "500 13px 'IBM Plex Mono', ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  var tw = ctx.measureText(label).width + 12;
+  ctx.fillStyle = "rgba(11,13,21,0.8)"; ctx.fillRect(mx - tw / 2, my - 10, tw, 20);
+  ctx.fillStyle = "#edeae2"; ctx.fillText(label, mx, my);
+  ctx.restore();
+}
+function drawHands() {
+  handsNow.forEach(function (h) {
+    ctx.strokeStyle = h.pinch ? "#ff7d5c" : "rgba(169,219,230,0.9)"; ctx.lineWidth = 2; ctx.beginPath();
+    BONES.forEach(function (b) { ctx.moveTo(h.pts[b[0]].x * W, h.pts[b[0]].y * H); ctx.lineTo(h.pts[b[1]].x * W, h.pts[b[1]].y * H); });
+    ctx.stroke();
+    ctx.fillStyle = "#edeae2";
+    h.pts.forEach(function (p, i) { ctx.beginPath(); ctx.arc(p.x * W, p.y * H, TIPS.indexOf(i) >= 0 ? 4 : 2.5, 0, 6.3); ctx.fill(); });
+  });
+}
+var lastFrame = performance.now(), hudAt = 0;
+function frame(now) {
+  var d = now - lastFrame; lastFrame = now; if (d > 0) fps += (1000 / d - fps) * 0.08;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawBackdrop();
+  strings.forEach(function (s) { drawString(s, now, false); });
+  if (draft && (draft.src !== "hands" || draft.grow >= 0.05)) drawString(draft, now, true);
+  if (mode === "camera") drawHands();
+  else if (pointer.seen) {
+    ctx.strokeStyle = drawMode ? "#ff7d5c" : "rgba(169,219,230,0.9)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(pointer.x * W, pointer.y * H, 9, 0, 6.3); ctx.stroke();
+  }
+  if (now - hudAt > 300) {
+    hudAt = now;
+    $("hudStats").textContent = (mode === "camera" ? "hands " + handsNow.length + " \u00b7 " + Math.round(inferMs) + " ms \u00b7 " : (trackerState === "idle" ? "" : "tracker " + trackerState + (trackerWhy ? " (" + trackerWhy + ")" : "") + " \u00b7 ")) + "strings " + strings.length + "/" + MAX_STRINGS + " \u00b7 " + Math.round(fps) + " fps";
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- note table in lesson 2 ---------- */
+(function () {
+  var t = document.createElement("table"), r1 = t.insertRow(), r2 = t.insertRow();
+  var h = document.createElement("th"); h.textContent = "Note"; r1.appendChild(h);
+  var c = r2.insertCell(); c.textContent = "Hz";
+  NOTES.forEach(function (n) {
+    var th = document.createElement("th"); th.textContent = n.name; r1.appendChild(th);
+    var td = r2.insertCell(); td.textContent = n.freq < 100 ? n.freq.toFixed(1) : Math.round(n.freq);
+  });
+  $("ruler").appendChild(t);
+})();
+
+/* ---------- start ---------- */
+function start(saved) {
+  resize();
+  if (saved && Array.isArray(saved.strings) && saved.strings.length) {
+    strings = [];
+    saved.strings.forEach(function (s) { if (s && isFinite(s.ax + s.ay + s.bx + s.by)) addString(s.ax, s.ay, s.bx, s.by, true); });
+  } else loadDemo();
+  setStatus("Sweep across a string to pluck it.");
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(stage); else window.addEventListener("resize", resize);
+  requestAnimationFrame(frame);
+  // On desktop, fetch the hand tracker early so the camera starts quickly.
+  if (window.matchMedia && matchMedia("(pointer:fine)").matches) initTracker().catch(function () {});
+}
+var hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(function () { return { strings: strings.map(function (s) { return { ax: s.ax, ay: s.ay, bx: s.bx, by: s.by }; }) }; });
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+</script>
+</body>
+</html>
