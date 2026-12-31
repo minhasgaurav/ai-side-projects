@@ -37,20 +37,19 @@ button{font:inherit}
 <body>
 
 <style>
-claude-header{display:flex;align-items:center;gap:12px;height:36px;padding:0 16px;border-bottom:1px solid var(--line);
-  --claude-color:var(--text);--claude-background:var(--ink);--claude-font-family:var(--body)}
+.bar{display:flex;align-items:center;gap:16px;height:44px;padding:0 16px;border-bottom:1px solid var(--line)}
 .brand{font:700 15px/1 var(--display);letter-spacing:.01em}
 .brand i{display:inline-block;width:18px;height:2px;background:var(--brass);vertical-align:middle;margin-right:8px;border-radius:2px}
 .grow{flex:1}
 .hlink{font-size:13px;color:var(--muted);text-decoration:none}
 .hlink:hover{color:var(--text)}
 </style>
-<claude-header>
+<header class="bar">
   <span class="brand"><i></i>Air strings</span>
   <span class="grow"></span>
   <a class="hlink" href="https://gauravminhas.com/lab/">Side projects</a>
   <a class="hlink" href="https://github.com/minhasgaurav/ai-side-projects">Code</a>
-</claude-header>
+</header>
 
 <style>
 .stage{position:relative;width:100%;height:clamp(440px,72svh,780px);background:#0b0d15;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -563,8 +562,7 @@ function startRecording() {
     if (!recBlob.size) { setStatus("Nothing was captured. Try recording again."); return; }
     $("saveBtn").hidden = false;
     log("recording stopped", (recBlob.size / 1048576).toFixed(1) + " MB");
-    if (window.claude && window.claude.use) setStatus("Take captured. Press Save recording to keep it.");
-    else saveRecording();
+    saveRecording();
   };
   recorder.start(1000); recStart = performance.now();
   recorder.cap = setTimeout(stopRecording, REC_LIMIT);
@@ -576,13 +574,6 @@ function startRecording() {
 function stopRecording() { if (recorder && recorder.state !== "inactive") recorder.stop(); }
 function saveRecording() {
   if (!recBlob) return;
-  if (window.claude && window.claude.use) {
-    window.claude.use("downloads").then(function (d) {
-      if (!d) { setStatus("Saving files is not available in this view. Use the standalone page on a laptop."); return; }
-      return d.save({ filename: recName, data: recBlob }).then(function () { setStatus("Saved " + recName + "."); });
-    }).catch(function () { setStatus("The save was declined. Press Save recording to try again."); });
-    return;
-  }
   var url = URL.createObjectURL(recBlob), a = document.createElement("a");
   a.href = url; a.download = recName; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
@@ -696,9 +687,7 @@ function start(saved) {
   // On desktop, fetch the hand tracker early so the camera starts quickly.
   if (window.matchMedia && matchMedia("(pointer:fine)").matches) initTracker().catch(function () {});
 }
-var hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(function () { return { strings: strings.map(function (s) { return { ax: s.ax, ay: s.ay, bx: s.bx, by: s.by }; }) }; });
-if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+start({});
 </script>
 </body>
 </html>
