@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X-ray mirror</title>
+<meta name="description" content="A see-through skull and brain scan that follows your face through a webcam. Pinch in the air to slide a cut plane through the head. Includes plain-language lessons on how it works.">
+<link rel="canonical" href="https://gauravminhas.com/lab/xray-mirror/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="X-ray mirror: a scan that follows your face">
+<meta property="og:description" content="A see-through skull and brain that track your head through a webcam, with a cut plane you move by hand. A learning project by Gaurav Minhas.">
+<meta property="og:url" content="https://gauravminhas.com/lab/xray-mirror/">
+<meta property="og:image" content="https://gauravminhas.com/og-image.png">
+<meta name="author" content="Gaurav Partap Singh Minhas">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one dark world. A stage on top (camera picture with the scan drawn over it), a single reading column of lessons below. */
+:root{
+  color-scheme:dark;
+  --ink:#0e1119; --panel:#171b28; --line:#2a3044;
+  --text:#edeae2; --muted:#a2a7ba;
+  --brass:#f1b64a; --bone:#bfe6f2; --hot:#ff7d5c;
+  --display:"Bricolage Grotesque","Avenir Next","Segoe UI",sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",Helvetica,Arial,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--ink);color:var(--text);font:16px/1.6 var(--body);-webkit-text-size-adjust:100%}
+a{color:var(--brass)}
+button,input{font:inherit}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.bar{display:flex;align-items:center;gap:16px;height:44px;padding:0 16px;border-bottom:1px solid var(--line)}
+.brand{font:700 15px/1 var(--display);letter-spacing:.01em}
+.brand i{display:inline-block;width:18px;height:2px;background:var(--bone);vertical-align:middle;margin-right:8px;border-radius:2px}
+.grow{flex:1}
+.hlink{font-size:13px;color:var(--muted);text-decoration:none}
+.hlink:hover{color:var(--text)}
+
+.stage{position:relative;width:100%;height:clamp(380px,64svh,740px);background:#080a10;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.stage.cam{height:auto;aspect-ratio:16/9;width:min(100%,calc(72svh * 16 / 9));margin:0 auto}
+@media (orientation:portrait){.stage.cam{aspect-ratio:3/4;width:min(100%,calc(66svh * 3 / 4))}}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.intro{position:absolute;left:16px;top:16px;max-width:min(430px,calc(100% - 32px));pointer-events:none;transition:opacity .5s}
+.intro h1{font:700 clamp(28px,5vw,44px)/1.05 var(--display);margin:0 0 8px;text-wrap:balance}
+.intro p{margin:0;max-width:38ch;text-shadow:0 1px 8px #000c}
+.intro.dim{opacity:0}
+.hud{position:absolute;right:16px;top:16px;width:min(250px,56%);font:12px/1.55 var(--mono);color:var(--muted);
+  background:#080a10cc;border:1px solid var(--line);border-radius:6px;padding:8px 10px;pointer-events:none}
+.hud b{color:var(--text);font-weight:500}
+.hud .live{color:var(--hot)}
+.hud dl{margin:6px 0 0;padding:6px 0 0;border-top:1px solid var(--line);display:grid;grid-template-columns:auto 1fr;gap:0 10px}
+.hud dt{color:var(--muted)} .hud dd{margin:0;color:var(--bone);text-align:right;font-variant-numeric:tabular-nums}
+.pinch{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid var(--hot);border-radius:50%;pointer-events:none;display:none;box-shadow:0 0 12px #ff7d5c88}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px 14px;background:#0a0d15;border-bottom:1px solid var(--line)}
+.status{flex-basis:100%;margin:0 0 2px;font-size:14px;min-height:1.6em}
+.tools button{border:1px solid var(--line);background:#141826ee;color:var(--text);border-radius:999px;padding:8px 15px;cursor:pointer;font-weight:500;white-space:nowrap}
+.tools button:hover{border-color:var(--muted)}
+.tools button.primary{background:var(--brass);border-color:var(--brass);color:#1c1503;font-weight:600}
+.tools button[aria-pressed="true"]{border-color:var(--bone);color:var(--bone);background:#1b2a35ee}
+.tools button.rec{border-color:#ff4d4d;color:#fff;background:#b3262bee;font-variant-numeric:tabular-nums}
+.tools button.rec::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#fff;margin-right:8px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+.tools button[hidden]{display:none}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:#141826ee}
+.seg button{border:0;border-radius:0;background:transparent;padding:8px 13px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:#1b2a35;color:var(--bone)}
+.depth{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;background:#141826ee;padding:6px 14px;font-size:14px}
+.depth input{width:clamp(90px,16vw,170px);accent-color:var(--bone)}
+.lab{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+@media (max-width:560px){.hud{display:none}.tools button,.seg button{padding:7px 11px;font-size:14px}.intro p{display:none}.intro h1{font-size:26px}}
+
+.read{max-width:720px;margin:0 auto;padding:40px 16px 72px}
+.read h2{font:700 26px/1.2 var(--display);margin:48px 0 12px;text-wrap:balance}
+.read h2:first-child{margin-top:0}
+.read h3{font:600 17px/1.3 var(--body);margin:24px 0 6px;color:var(--bone)}
+.read p,.read li{max-width:65ch}
+.read p{margin:0 0 12px}
+.read ol,.read ul{margin:0 0 12px;padding-left:22px}
+.read li{margin-bottom:6px}
+.lead{color:var(--muted)}
+.steps{counter-reset:s;list-style:none;padding:0!important;display:grid;gap:10px}
+.steps li{counter-increment:s;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px 12px 48px;position:relative;margin:0;max-width:none}
+.steps li::before{content:counter(s);position:absolute;left:14px;top:12px;font:500 14px/1.6 var(--mono);color:var(--bone)}
+.steps b{display:block}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--brass);border-radius:6px;padding:12px 14px;margin:16px 0}
+.note p:last-child{margin:0}
+code,.num{font-family:var(--mono);font-size:.92em;font-variant-numeric:tabular-nums}
+code{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:14px 0}
+.facts div{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.facts b{display:block;font:500 22px/1.2 var(--mono);color:var(--bone);font-variant-numeric:tabular-nums}
+.facts span{font-size:13px;color:var(--muted)}
+.cap{font-size:14px;color:var(--muted)}
+dl.words{margin:0;display:grid;gap:10px}
+dl.words dt{font-weight:600}
+dl.words dd{margin:0;color:var(--muted);max-width:65ch}
+.foot{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+.foot p{max-width:none}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <span class="brand"><i></i>X-ray mirror</span>
+  <span class="grow"></span>
+  <a class="hlink" href="https://gauravminhas.com/lab/">Side projects</a>
+  <a class="hlink" href="https://github.com/minhasgaurav/ai-side-projects">Code</a>
+</header>
+
+<section class="stage" id="stage" aria-label="Scan stage">
+  <video id="cam" playsinline muted></video>
+  <canvas id="view"></canvas>
+  <div class="pinch" id="pinch"></div>
+  <div class="intro" id="intro">
+    <h1>A scan that follows your face</h1>
+    <p>This is a demo head. Drag to turn it. Start the camera and the skull and brain sit on your own face and move with you.</p>
+  </div>
+  <div class="hud" id="hud" aria-hidden="true">
+    <div><b id="hudMode">demo mode</b> <span id="hudStats"></span></div>
+    <dl>
+      <dt>turn</dt><dd id="hYaw">0°</dd>
+      <dt>nod</dt><dd id="hPitch">0°</dd>
+      <dt>tilt</dt><dd id="hRoll">0°</dd>
+      <dt>cut</dt><dd id="hCut">off</dd>
+    </dl>
+  </div>
+</section>
+<div class="tools" aria-label="Controls">
+  <p class="status" id="status" role="status">Loading the scan data, about 2 MB.</p>
+  <button class="primary" id="camBtn" type="button">Start camera</button>
+  <button id="skullBtn" type="button" aria-pressed="true">Skull</button>
+  <button id="brainBtn" type="button" aria-pressed="true">Brain</button>
+  <span class="seg" role="group" aria-label="Cut direction">
+    <button id="cutOff" type="button" aria-pressed="false">No cut</button>
+    <button id="cutFront" type="button" aria-pressed="true">Front</button>
+    <button id="cutTop" type="button" aria-pressed="false">Top</button>
+    <button id="cutSide" type="button" aria-pressed="false">Side</button>
+  </span>
+  <label class="depth"><span class="lab">Depth</span><input id="depth" type="range" min="0" max="1000" value="300" aria-label="Cut depth"></label>
+  <button id="autoBtn" type="button" aria-pressed="true">Auto scan</button>
+  <button id="dotsBtn" type="button" aria-pressed="false" hidden>Face points</button>
+  <button id="photoBtn" type="button">Photo</button>
+  <button id="recBtn" type="button" aria-pressed="false">Record</button>
+  <button id="saveBtn" type="button" hidden>Save recording</button>
+</div>
+
+<main class="read">
+
+  <div class="note">
+    <p><b>This is not a scan of you.</b> The skull comes from one anonymous sample CT scan and the brain from a research average of 152 people. The page only resizes and turns them to match your face. It is an illustration, not a medical tool. Your camera picture never leaves this browser tab.</p>
+  </div>
+
+  <h2>How to use it</h2>
+  <ol class="steps">
+    <li><b>Start the camera.</b> Face the screen in good light. The skull appears over your face within a second or two.</li>
+    <li><b>Move your head.</b> Turn, nod and tilt. The skull follows. The readout shows the three angles.</li>
+    <li><b>Pick a cut.</b> Front slices from your nose toward the back of your head. Top slices downward from the crown. Side slices from one ear to the other.</li>
+    <li><b>Move the cut by hand.</b> Touch thumb to index finger in front of the camera and drag. For Top and Side the cut goes where your pinch is. For Front, drag down to go deeper and up to come back.</li>
+    <li><b>Or let it run.</b> Auto scan sweeps the cut back and forth by itself. The Depth slider sets it exactly.</li>
+    <li><b>Keep it.</b> Photo saves a still picture of the stage. Record saves a video. Both go to your Downloads folder.</li>
+  </ol>
+  <p class="cap">No camera? The demo head works with a mouse or a finger: drag to turn it, and use the same buttons.</p>
+
+  <h2>The whole idea in one line</h2>
+  <p>The camera finds your face, a small program works out where your head is and which way it is turned, and a 3D skull and brain are drawn at exactly that spot, size and angle, 30 or more times a second.</p>
+  <div class="facts">
+    <div><b>468</b><span>points tracked on your face</span></div>
+    <div><b id="fSkull">100,000</b><span>triangles in the skull</span></div>
+    <div><b id="fBrain">70,000</b><span>triangles in the brain</span></div>
+    <div><b id="fVox">2.9 million</b><span>small cubes in the scan block</span></div>
+  </div>
+
+  <h2>Lesson 1. How the computer finds your face</h2>
+  <p class="lead">Air strings tracked 21 points on each hand. This project tracks a face, which needs many more.</p>
+  <h3>A mesh of 468 points</h3>
+  <p>Google's MediaPipe Face Mesh looks at each camera frame and returns 468 points spread over your face: around the eyes, along the nose, the lips, the jaw line and the forehead. Turn on Face points while the camera runs and you will see them.</p>
+  <h3>Each point has three numbers</h3>
+  <p>Two numbers say where the point is in the picture, across and down. The third is the model's estimate of depth: how much nearer or farther that point is than the middle of your head. A flat camera cannot measure depth, so this third number is an educated guess learned from many example faces. It is good enough to tell a turned head from a straight one.</p>
+
+  <h2>Lesson 2. From face points to a head position</h2>
+  <p class="lead">Points alone do not say where your skull is. The program needs one answer: where is the head, how big is it, and which way is it turned?</p>
+  <h3>A reference face</h3>
+  <p>The page carries a reference face: the same 468 points, measured in millimeters on an average head looking straight ahead. The task is to move that reference so it lands on your points.</p>
+  <h3>Slide, resize, turn</h3>
+  <p>Only three kinds of move are allowed. Slide the reference across the picture. Make it bigger or smaller. Turn it. The program finds the one combination of these that leaves the smallest total gap between the reference points and your points. Mathematicians call this a best fit. Nothing is stretched or bent, which is why the skull keeps its true shape.</p>
+  <h3>Some points count more</h3>
+  <p>Your lips and cheeks move when you talk. The bridge of your nose and the corners of your eyes hardly move at all. So the fit listens mainly to 33 steady points and gives the most weight to the steadiest ones. Smile or speak and the skull should stay put.</p>
+  <h3>Three angles</h3>
+  <p>The turn has three parts, shown in the readout. Turn is looking left or right. Nod is looking up or down. Tilt is leaning an ear toward a shoulder. Pilots call the same three yaw, pitch and roll.</p>
+  <h3>Smoothing</h3>
+  <p>Raw measurements jitter a little from frame to frame. The page blends each new answer with the previous one, strongly when you are still and hardly at all when you move fast. That keeps the skull steady without making it lag.</p>
+
+  <h2>Lesson 3. Where the skull comes from</h2>
+  <p class="lead">Nobody drew this skull. It was extracted from a real CT scan.</p>
+  <h3>A CT scan is a stack of pictures</h3>
+  <p>A CT scanner takes X-ray pictures of thin slices of the body, one after another, like slices of bread. Stack the slices and you have a solid block of data. The block is made of tiny cubes called voxels. Each voxel holds one number: how strongly that spot blocks X-rays.</p>
+  <h3>Bone is easy to spot</h3>
+  <p>Bone blocks X-rays far more than skin, fat or brain. So bone voxels carry high numbers and everything else carries low ones. Choose a number in between and you have a rule: above it is bone, below it is not.</p>
+  <h3>Turning a block into a surface</h3>
+  <p>A method called marching cubes walks through the block one small cube at a time and asks where the bone boundary passes through it. Wherever it does, the method lays down one or more tiny triangles. Millions of cubes later, the triangles join into the complete surface of a skull. The result is called a mesh. The one on this page was then simplified to about 100,000 triangles so a phone can draw it.</p>
+
+  <h2>Lesson 4. Where the brain comes from</h2>
+  <p>CT shows bone well and brain poorly. MRI is the opposite. So the brain here comes from a different source: a well known research atlas built by averaging MRI scans of 152 healthy adults. It is nobody's actual brain.</p>
+  <p>The atlas brain then had to be placed inside this particular skull. A program tried many small slides, turns and stretches and kept the one where the brain filled the empty space inside the skull best. The overlap it reached was 92 percent. The scan block you see in the cut shows both together: bone and soft tissue from the CT, brain detail from the atlas.</p>
+
+  <h2>Lesson 5. The see-through look</h2>
+  <p>Drawing is done by the graphics chip, using tiny programs called shaders. A shader runs once for every pixel of the skull and decides its color.</p>
+  <p>The rule used here is simple. Where the bone surface faces you directly, draw it faint. Where it turns away from you, at the edges and ridges, draw it bright. Then add the light together wherever layers overlap, the way light adds up on an X-ray film. That one rule produces the glowing, see-through skull.</p>
+
+  <h2>Lesson 6. The cut</h2>
+  <p>The cut is an invisible flat sheet placed somewhere in the head. The shader checks every pixel before drawing it: which side of the sheet is this piece of skull on? If it is on the removed side, the pixel is skipped.</p>
+  <p>Then the sheet itself is painted. For every pixel on it, the page looks up the matching voxel in the scan block and draws its brightness. That is why moving the sheet shows a new cross section instantly. Nothing is precomputed. It is one lookup per pixel, repeated for every frame.</p>
+
+  <h2>Honest limits</h2>
+  <ul>
+    <li>The fit assumes an average face. On a face shaped very differently, the skull can sit a few millimeters off.</li>
+    <li>Glasses are fine. A mask, a hand over the face or a strong side light can make the face tracker lose you.</li>
+    <li>Depth comes from a flat camera, so a sharply turned head is tracked less precisely than a straight one.</li>
+    <li>The anatomy is generic. It says nothing about your own skull or brain.</li>
+  </ul>
+
+  <h2>Words to know</h2>
+  <dl class="words">
+    <div><dt>Face mesh</dt><dd>A fixed set of points a model finds on a face. This one has 468.</dd></div>
+    <div><dt>Pose</dt><dd>Where an object is and which way it is turned.</dd></div>
+    <div><dt>Best fit</dt><dd>The placement that leaves the smallest total gap between two sets of points.</dd></div>
+    <div><dt>CT</dt><dd>A scanner that builds a 3D picture from X-rays. Good at showing bone.</dd></div>
+    <div><dt>MRI</dt><dd>A scanner that uses magnets and radio waves. Good at showing soft tissue such as the brain.</dd></div>
+    <div><dt>Voxel</dt><dd>One tiny cube in a 3D block of data. A pixel with depth.</dd></div>
+    <div><dt>Mesh</dt><dd>A surface made of many small triangles.</dd></div>
+    <div><dt>Marching cubes</dt><dd>The standard method for turning a block of voxels into a mesh.</dd></div>
+    <div><dt>Atlas</dt><dd>A reference built by averaging scans of many people.</dd></div>
+    <div><dt>Shader</dt><dd>A tiny program the graphics chip runs for every pixel it draws.</dd></div>
+    <div><dt>Yaw, pitch, roll</dt><dd>The three ways a head or a plane can turn: left and right, up and down, and leaning sideways.</dd></div>
+  </dl>
+
+  <h2>Things to try</h2>
+  <ul>
+    <li>Turn your head slowly to one side with the Front cut on. The cross section turns with you and you can see behind it.</li>
+    <li>Choose Top, then nod forward. You are now looking down into the cut.</li>
+    <li>Switch the brain off and the cut off. What remains is a plain X-ray style skull.</li>
+    <li>Talk or smile while watching the skull. It should hold still, because the fit listens to the steady points.</li>
+    <li>Turn on Face points and cover one eye with your hand. Watch how the tracker guesses the hidden points.</li>
+  </ul>
+
+  <div class="foot">
+    <p>A learning project by Gaurav Minhas. The idea comes from <a href="https://www.instagram.com/reel/DhTFklyuY4L/">a reel by riccardorossi00</a>, who built his version in TouchDesigner. This is an independent browser build.</p>
+    <p>Data and tools: head CT sample scan courtesy of Philips Medical, from the NiiVue demo images collection. Brain from the ICBM 152 nonlinear atlas, version 2009, Copyright (C) 1993 to 2009 Louis Collins, McConnell Brain Imaging Centre, Montreal Neurological Institute, McGill University. Face and hand tracking by Google MediaPipe. Reference face model from MediaPipe, Apache License 2.0. Drawing with three.js.</p>
+  </div>
+</main>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+
+/* ---------- small helpers ---------- */
+const $ = id => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const setStatus = t => { $("status").textContent = t; };
+const stage = $("stage"), canvas = $("view"), video = $("cam");
+
+/* ---------- best fit of a reference shape onto measured points ----------
+   Finds scale s, rotation R and shift t so that  s * R * a + t  lands on b.
+   Rotation is found with Horn's quaternion method.                          */
+function jacobiMaxEigenvector(N) {            // N: symmetric 4x4 as array of rows
+  const A = N.map(r => r.slice()), V = [[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+  for (let sweep = 0; sweep < 24; sweep++) {
+    let off = 0;
+    for (let p = 0; p < 4; p++) for (let q = p + 1; q < 4; q++) off += A[p][q] * A[p][q];
+    if (off < 1e-18) break;
+    for (let p = 0; p < 4; p++) for (let q = p + 1; q < 4; q++) {
+      if (Math.abs(A[p][q]) < 1e-15) continue;
+      const th = (A[q][q] - A[p][p]) / (2 * A[p][q]);
+      const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < 4; k++) { const akp = A[k][p], akq = A[k][q]; A[k][p] = c * akp - s * akq; A[k][q] = s * akp + c * akq; }
+      for (let k = 0; k < 4; k++) { const apk = A[p][k], aqk = A[q][k]; A[p][k] = c * apk - s * aqk; A[q][k] = s * apk + c * aqk; }
+      for (let k = 0; k < 4; k++) { const vkp = V[k][p], vkq = V[k][q]; V[k][p] = c * vkp - s * vkq; V[k][q] = s * vkp + c * vkq; }
+    }
+  }
+  let best = 0; for (let i = 1; i < 4; i++) if (A[i][i] > A[best][best]) best = i;
+  return [V[0][best], V[1][best], V[2][best], V[3][best]];   // w, x, y, z
+}
+function fitSimilarity(a, b, w) {            // a, b: flat arrays [x,y,z,...], w: weights
+  const n = w.length; let sw = 0; const ma = [0,0,0], mb = [0,0,0];
+  for (let i = 0; i < n; i++) { sw += w[i]; for (let k = 0; k < 3; k++) { ma[k] += w[i] * a[i*3+k]; mb[k] += w[i] * b[i*3+k]; } }
+  for (let k = 0; k < 3; k++) { ma[k] /= sw; mb[k] /= sw; }
+  const S = [[0,0,0],[0,0,0],[0,0,0]]; let va = 0;
+  for (let i = 0; i < n; i++) {
+    const ax = a[i*3]-ma[0], ay = a[i*3+1]-ma[1], az = a[i*3+2]-ma[2], bx = b[i*3]-mb[0], by = b[i*3+1]-mb[1], bz = b[i*3+2]-mb[2], wi = w[i] / sw;
+    S[0][0] += wi*ax*bx; S[0][1] += wi*ax*by; S[0][2] += wi*ax*bz;
+    S[1][0] += wi*ay*bx; S[1][1] += wi*ay*by; S[1][2] += wi*ay*bz;
+    S[2][0] += wi*az*bx; S[2][1] += wi*az*by; S[2][2] += wi*az*bz;
+    va += wi * (ax*ax + ay*ay + az*az);
+  }
+  const [Sxx,Sxy,Sxz] = S[0], [Syx,Syy,Syz] = S[1], [Szx,Szy,Szz] = S[2];
+  const q = jacobiMaxEigenvector([
+    [Sxx+Syy+Szz, Syz-Szy,      Szx-Sxz,      Sxy-Syx],
+    [Syz-Szy,     Sxx-Syy-Szz,  Sxy+Syx,      Szx+Sxz],
+    [Szx-Sxz,     Sxy+Syx,     -Sxx+Syy-Szz,  Syz+Szy],
+    [Sxy-Syx,     Szx+Sxz,      Syz+Szy,     -Sxx-Syy+Szz]]);
+  const R = quatToMat(q);
+  let num = 0;                                 // scale = sum of b . (R a) over sum of a . a
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) num += R[r][c] * S[c][r];
+  const s = num / va;
+  const t = [0,1,2].map(r => mb[r] - s * (R[r][0]*ma[0] + R[r][1]*ma[1] + R[r][2]*ma[2]));
+  return { s, q, t };
+}
+function quatToMat([w, x, y, z]) {
+  const n = Math.hypot(w, x, y, z) || 1; w /= n; x /= n; y /= n; z /= n;
+  return [[1-2*(y*y+z*z), 2*(x*y-z*w),   2*(x*z+y*w)],
+          [2*(x*y+z*w),   1-2*(x*x+z*z), 2*(y*z-x*w)],
+          [2*(x*z-y*w),   2*(y*z+x*w),   1-2*(x*x+y*y)]];
+}
+function quatFromEuler(yaw, pitch, roll) {     // turn about y, nod about x, tilt about z, applied in that order
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, roll, "ZYX"));
+  return [q.w, q.x, q.y, q.z];
+}
+function quatMul(a, b) {
+  return [a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3], a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],
+          a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1], a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]];
+}
+const Q_BASE = [0, 1, 0, 0];                   // half turn about x: reference face (y up, z toward viewer) into picture space (y down, z away)
+function nlerpQuat(a, b, k) {
+  const d = a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3], sg = d < 0 ? -1 : 1;
+  const o = [0,1,2,3].map(i => a[i] + (sg*b[i] - a[i]) * k), n = Math.hypot(...o) || 1;
+  return o.map(v => v / n);
+}
+function headAngles(q) {                       // angles relative to facing the camera, in degrees
+  const rel = quatMul(q, [Q_BASE[0], -Q_BASE[1], -Q_BASE[2], -Q_BASE[3]]);
+  const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(rel[1], rel[2], rel[3], rel[0]), "ZYX");
+  const d = 180 / Math.PI; return { yaw: -e.y * d, pitch: e.x * d, roll: -e.z * d };
+}
+
+/* ---------- state ---------- */
+let W = 1, H = 1, DPR = 1;
+let mode = "demo";                             // "demo" or "camera"
+let meta = null, ready = false;
+const pose = { s: 1, q: Q_BASE.slice(), t: [0, 0, 0], seen: 0, opacity: 0 };
+const demo = { yaw: 0.45, pitch: -0.14, dragging: false, last: null, idleSince: 0 };
+const cut = { mode: "front", depth: 0.3, auto: true };
+const show = { skull: true, brain: true, dots: false };
+let faceLm = null, inferMs = 0, fps = 0;
+
+/* ---------- three.js scene ---------- */
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "high-performance" });
+renderer.setClearColor(0x080a10, 1);
+const scene = new THREE.Scene();
+const camera = new THREE.Camera();             // we set the projection ourselves: picture pixels in, mirrored like a mirror
+const ZR = 4000;
+const head = new THREE.Group(); head.matrixAutoUpdate = false; scene.add(head);
+
+const U = {                                     // uniforms shared by every layer
+  uPlane: { value: new THREE.Vector4(0, 0, 1, 1e6) },   // removed side: dot(n, p) - d > 0
+  uFade: { value: 0 }, uTime: { value: 0 }, uCam: { value: 0 }
+};
+const VERT = `
+  varying vec3 vCan; varying vec3 vN;
+  void main(){
+    vCan = position;
+    vN = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * modelMatrix * vec4(position, 1.0);
+  }`;
+const CLIP = `
+  uniform vec4 uPlane; uniform float uFade; uniform float uTime; uniform float uCam;
+  varying vec3 vCan; varying vec3 vN;
+  void clipIt(){ if (dot(uPlane.xyz, vCan) - uPlane.w > 0.0) discard; }`;
+
+const matteMat = new THREE.ShaderMaterial({
+  uniforms: U, vertexShader: VERT, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+  fragmentShader: CLIP + `
+    void main(){
+      float ndv = abs(vN.z), rim = pow(1.0 - ndv, 2.2);
+      vec3 col = vec3(0.020, 0.028, 0.045) + vec3(0.10, 0.17, 0.22) * rim * mix(1.0, 0.25, uCam);
+      float feather = mix(1.0, smoothstep(0.0, 0.55, ndv), uCam);          // soft edge over the camera picture
+      float neck = mix(1.0, smoothstep(-132.0, -96.0, vCan.y), uCam);      // fade out below the chin
+      gl_FragColor = vec4(col, mix(0.55, 0.70, uCam) * feather * neck * uFade);
+    }`
+});
+const brainMat = new THREE.ShaderMaterial({
+  uniforms: U, vertexShader: VERT, side: THREE.DoubleSide, transparent: true,
+  fragmentShader: CLIP + `
+    void main(){
+      clipIt();
+      float ndv = abs(vN.z);
+      float lit = 0.20 + 0.80 * pow(ndv, 1.4);
+      float rim = pow(1.0 - ndv, 2.5);
+      vec3 col = vec3(0.42, 0.50, 0.58) * lit + vec3(0.35, 0.75, 0.90) * rim * 0.55;
+      gl_FragColor = vec4(col, uFade);
+    }`
+});
+const skullMat = new THREE.ShaderMaterial({
+  uniforms: U, vertexShader: VERT, side: THREE.DoubleSide, transparent: true, depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  fragmentShader: CLIP + `
+    void main(){
+      clipIt();
+      float rim = pow(1.0 - abs(vN.z), 1.7);
+      float shimmer = 0.92 + 0.08 * sin(vCan.y * 0.55 - uTime * 2.2);
+      vec3 col = vec3(0.62, 0.86, 0.95) * (0.06 + 0.80 * rim) * shimmer;
+      gl_FragColor = vec4(col * uFade, 1.0);
+    }`
+});
+const sliceMat = new THREE.ShaderMaterial({
+  uniforms: Object.assign({ uVol: { value: null }, uLo: { value: new THREE.Vector3() }, uHi: { value: new THREE.Vector3() } }, U),
+  side: THREE.DoubleSide, transparent: true,
+  vertexShader: `
+    varying vec3 vCan;
+    void main(){ vCan = position; gl_Position = projectionMatrix * modelMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    precision highp sampler3D;
+    uniform sampler3D uVol; uniform vec3 uLo; uniform vec3 uHi; uniform float uFade; uniform float uTime;
+    varying vec3 vCan;
+    void main(){
+      vec3 uvw = (vCan - uLo) / (uHi - uLo);
+      if (any(lessThan(uvw, vec3(0.0))) || any(greaterThan(uvw, vec3(1.0)))) discard;
+      float v = texture(uVol, uvw).r;
+      float a = smoothstep(0.03, 0.12, v);
+      if (a < 0.02) discard;
+      vec3 soft = mix(vec3(0.03, 0.05, 0.08), vec3(0.80, 0.90, 0.96), pow(v, 0.85));
+      vec3 bone = vec3(1.0, 0.97, 0.88);
+      vec3 col = mix(soft, bone, smoothstep(0.80, 0.90, v));
+      col *= 0.985 + 0.015 * sin(gl_FragCoord.y * 0.9 + uTime * 3.0);
+      gl_FragColor = vec4(col, a * uFade);
+    }`
+});
+const ringMat = new THREE.LineBasicMaterial({ color: 0xbfe6f2, transparent: true, opacity: 0.55, depthTest: false });
+
+let matte, brain, skull, slice, ring, dots, bg, bgTex, bgMat;
+function decodeMesh(buf, m) {
+  const dv = new DataView(buf), nv = dv.getUint32(0, true), nf = dv.getUint32(4, true);
+  const P = new Uint16Array(buf, 8, nv * 3), I = new Uint16Array(buf, 8 + nv * 6, nf * 3);
+  const pos = new Float32Array(nv * 3), idx = new Uint16Array(nf * 3);
+  for (let a = 0; a < 3; a++) {
+    const k = (m.hi[a] - m.lo[a]) / 65535; let acc = 0;
+    for (let i = 0; i < nv; i++) { const u = P[a * nv + i]; acc = (acc + ((u >>> 1) ^ -(u & 1))) & 0xFFFF; pos[i * 3 + a] = m.lo[a] + acc * k; }
+  }
+  let i0 = 0;
+  for (let f = 0; f < nf; f++) { const u = I[f]; i0 = (i0 + ((u >>> 1) ^ -(u & 1))) & 0xFFFF; idx[f*3] = i0; idx[f*3+1] = i0 + I[nf + f]; idx[f*3+2] = i0 + I[2*nf + f]; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
+  return g;
+}
+function addMesh(geo, mat, order) { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; head.add(m); return m; }
+
+const ASSETS = new URL("assets/", location.href);
+async function loadAssets() {
+  // The data files are gzip packed to halve the download. The browser unpacks them.
+  const get = async (name, type) => {
+    const r = await fetch(new URL(name, ASSETS)); if (!r.ok) throw new Error(name + " " + r.status);
+    if (type === "json") return r.json();
+    return new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  };
+  meta = await get("meta.json", "json");
+  const [mb, bb, sb, vb] = await Promise.all([get("matte.pack"), get("brain.pack"), get("skull.pack"), get("volume.pack")]);
+  matte = addMesh(decodeMesh(mb, meta.matte), matteMat, 1);
+  brain = addMesh(decodeMesh(bb, meta.brain), brainMat, 2);
+  skull = addMesh(decodeMesh(sb, meta.skull), skullMat, 4);
+  const d = meta.volume.dims, tex = new THREE.Data3DTexture(new Uint8Array(vb), d[0], d[1], d[2]);
+  tex.format = THREE.RedFormat; tex.type = THREE.UnsignedByteType; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.unpackAlignment = 1; tex.needsUpdate = true;
+  sliceMat.uniforms.uVol.value = tex; sliceMat.uniforms.uLo.value.fromArray(meta.volume.lo); sliceMat.uniforms.uHi.value.fromArray(meta.volume.hi);
+  const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3)); sg.setIndex([0, 1, 2, 0, 2, 3]);
+  slice = addMesh(sg, sliceMat, 3);
+  const rg = new THREE.BufferGeometry(); rg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(15), 3));
+  ring = new THREE.Line(rg, ringMat); ring.frustumCulled = false; ring.renderOrder = 5; head.add(ring);
+  const dg = new THREE.BufferGeometry(); dg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(468 * 3), 3));
+  dots = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xf1b64a, size: 3, sizeAttenuation: false, depthTest: false, transparent: true }));
+  dots.frustumCulled = false; dots.renderOrder = 6; dots.visible = false; scene.add(dots);
+  const k = n => (Math.round(n / 1000) * 1000).toLocaleString("en-US");
+  $("fSkull").textContent = k(meta.skull.nf); $("fBrain").textContent = k(meta.brain.nf);
+  $("fVox").textContent = (d[0] * d[1] * d[2] / 1e6).toFixed(1) + " million";
+  ready = true;
+}
+
+/* ---------- camera picture as the backdrop ---------- */
+const frames = [document.createElement("canvas"), document.createElement("canvas")]; let frameIdx = 0, pendingFrame = null, shownFrame = null;
+function makeBackdrop() {
+  bgMat = new THREE.ShaderMaterial({
+    uniforms: { uMap: { value: null } }, depthTest: false, depthWrite: false,
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform sampler2D uMap; varying vec2 vUv;
+      void main(){ vec3 c = texture2D(uMap, vUv).rgb; float g = dot(c, vec3(0.30, 0.59, 0.11)); gl_FragColor = vec4(mix(vec3(g), c, 0.55) * vec3(0.70, 0.74, 0.80), 1.0); }`
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  bg = new THREE.Mesh(g, bgMat); bg.frustumCulled = false; bg.renderOrder = 0; bg.visible = false; scene.add(bg);
+}
+function cover() {                              // how the camera picture is scaled to fill the stage
+  const vw = video.videoWidth || 1280, vh = video.videoHeight || 720, sc = Math.max(W / vw, H / vh);
+  return { vw, vh, sc, ox: (W - vw * sc) / 2, oy: (H - vh * sc) / 2 };
+}
+function layoutBackdrop() {
+  const c = cover(), p = bg.geometry.attributes.position.array, x0 = c.ox, x1 = c.ox + c.vw * c.sc, y0 = c.oy, y1 = c.oy + c.vh * c.sc, z = ZR * 0.98;
+  p.set([x0, y0, z, x1, y0, z, x1, y1, z, x0, y1, z]); bg.geometry.attributes.position.needsUpdate = true;
+}
+
+/* ---------- the cut ---------- */
+const AXES = { front: { n: [0, 0, 1], a: 2 }, top: { n: [0, 1, 0], a: 1 }, side: { n: [1, 0, 0], a: 0 } };
+function cutRange(m) {                          // from just outside the head to deep inside, in millimeters
+  const lo = meta.volume.lo, hi = meta.volume.hi;
+  if (m === "front") return [92, -150];
+  if (m === "top") return [meta.head.top + 4, -120];
+  return [hi[0] - 2, lo[0] + 2];
+}
+function cutOffset() { const [a, b] = cutRange(cut.mode); return a + (b - a) * cut.depth; }
+function updateCut() {
+  if (!ready) return;
+  const on = cut.mode !== "off";
+  slice.visible = on; ring.visible = on;
+  if (!on) { U.uPlane.value.set(0, 0, 1, 1e6); return; }
+  const ax = AXES[cut.mode], d = cutOffset(), lo = meta.volume.lo, hi = meta.volume.hi;
+  U.uPlane.value.set(ax.n[0], ax.n[1], ax.n[2], d);
+  const u = (ax.a + 1) % 3, v = (ax.a + 2) % 3, P = slice.geometry.attributes.position.array, Rg = ring.geometry.attributes.position.array;
+  const corners = [[lo[u], lo[v]], [hi[u], lo[v]], [hi[u], hi[v]], [lo[u], hi[v]], [lo[u], lo[v]]];
+  corners.forEach((c, i) => { const p = [0, 0, 0]; p[ax.a] = d; p[u] = c[0]; p[v] = c[1]; if (i < 4) P.set(p, i * 3); Rg.set(p, i * 3); });
+  slice.geometry.attributes.position.needsUpdate = true; ring.geometry.attributes.position.needsUpdate = true;
+}
+
+/* ---------- face tracking ---------- */
+const MP_FACE = "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619";
+const MP_HANDS = "https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240";
+let faceTracker = null, handTracker = null, trackerP = null, trackerState = "idle";
+function loadScript(src) {
+  return new Promise((ok, fail) => { const s = document.createElement("script"); s.src = src; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = () => fail(new Error("script blocked")); document.head.appendChild(s); });
+}
+function initTrackers() {
+  if (trackerP) return trackerP;
+  trackerState = "loading";
+  trackerP = (async () => {
+    await Promise.all([loadScript(MP_FACE + "/face_mesh.js"), loadScript(MP_HANDS + "/hands.js")]);
+    const phone = PHONE;
+    const f = new window.FaceMesh({ locateFile: n => MP_FACE + "/" + n });
+    f.setOptions({ maxNumFaces: 1, refineLandmarks: false, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+    f.onResults(onFace);
+    const h = new window.Hands({ locateFile: n => MP_HANDS + "/" + n });
+    h.setOptions({ maxNumHands: 1, modelComplexity: phone ? 0 : 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5 });
+    h.onResults(onHands);
+    await f.initialize(); await h.initialize();
+    faceTracker = f; handTracker = h; trackerState = "ready";
+  })().catch(e => { trackerState = "failed"; throw e; });
+  return trackerP;
+}
+const basisA = [], basisW = [], basisI = [];
+function onFace(res) {
+  if (pendingFrame) { shownFrame = pendingFrame; pendingFrame = null; if (bgTex) { bgTex.image = shownFrame; bgTex.needsUpdate = true; } }
+  const lm = res.multiFaceLandmarks && res.multiFaceLandmarks[0];
+  faceLm = lm || null;
+  if (!lm || !ready) return;
+  const now = performance.now(), c = cover();
+  if (!basisA.length) meta.basis.forEach(b => { basisI.push(b.i); basisW.push(b.w); basisA.push(b.p[0], b.p[1], b.p[2]); });
+  const B = new Float64Array(basisI.length * 3);
+  basisI.forEach((li, k) => { const p = lm[li]; B[k*3] = c.ox + p.x * c.vw * c.sc; B[k*3+1] = c.oy + p.y * c.vh * c.sc; B[k*3+2] = p.z * c.vw * c.sc; });
+  const fit = fitSimilarity(basisA, B, basisW);
+  if (!(fit.s > 0) || !isFinite(fit.s)) return;
+  if (now - pose.seen > 600) { pose.s = fit.s; pose.q = fit.q; pose.t = fit.t; }     // first sight, or back after a gap: jump straight there
+  else {                                                                              // otherwise blend, less when moving fast
+    const move = Math.hypot(fit.t[0] - pose.t[0], fit.t[1] - pose.t[1]) / (pose.s * 90);
+    const dq = 1 - Math.abs(fit.q[0]*pose.q[0] + fit.q[1]*pose.q[1] + fit.q[2]*pose.q[2] + fit.q[3]*pose.q[3]);
+    const k = clamp(0.30 + move * 6 + dq * 60, 0.30, 0.92);
+    pose.s += (fit.s - pose.s) * Math.min(k, 0.5); pose.q = nlerpQuat(pose.q, fit.q, k);
+    for (let i = 0; i < 3; i++) pose.t[i] += (fit.t[i] - pose.t[i]) * k;
+  }
+  pose.seen = now;
+  if (show.dots) { const a = dots.geometry.attributes.position.array; for (let i = 0; i < 468; i++) { const p = lm[i]; a[i*3] = c.ox + p.x * c.vw * c.sc; a[i*3+1] = c.oy + p.y * c.vh * c.sc; a[i*3+2] = -ZR * 0.5; } dots.geometry.attributes.position.needsUpdate = true; }
+}
+
+/* ---------- hand control: pinch and drag the cut ---------- */
+const hand = { pinching: false, start: null, seen: 0 };
+function toHeadSpace(px, py) {                  // a picture point, assumed level with the middle of the head, in head millimeters
+  const R = quatToMat(pose.q), c = [0, 0, -40];
+  const cz = pose.s * (R[2][0]*c[0] + R[2][1]*c[1] + R[2][2]*c[2]) + pose.t[2];
+  const v = [px - pose.t[0], py - pose.t[1], cz - pose.t[2]];
+  return [0, 1, 2].map(k => (R[0][k]*v[0] + R[1][k]*v[1] + R[2][k]*v[2]) / pose.s);
+}
+function onHands(res) {
+  const lm = res.multiHandLandmarks && res.multiHandLandmarks[0], ring2 = $("pinch");
+  if (!lm) { hand.pinching = false; ring2.style.display = "none"; return; }
+  const c = cover(), P = i => [c.ox + lm[i].x * c.vw * c.sc, c.oy + lm[i].y * c.vh * c.sc];
+  const th = P(4), ix = P(8), w0 = P(0), m9 = P(9);
+  const palm = Math.hypot(w0[0] - m9[0], w0[1] - m9[1]) || 1, gap = Math.hypot(th[0] - ix[0], th[1] - ix[1]) / palm;
+  const is = hand.pinching ? gap < 0.42 : gap < 0.24, at = [(th[0] + ix[0]) / 2, (th[1] + ix[1]) / 2];
+  ring2.style.display = is ? "block" : "none"; ring2.style.left = (W - at[0]) + "px"; ring2.style.top = at[1] + "px";   // the picture is mirrored
+  if (is && cut.mode !== "off" && performance.now() - pose.seen < 800) {
+    const [a, b] = cutRange(cut.mode);
+    if (!hand.pinching) { hand.start = { y: at[1], depth: cut.depth }; setAuto(false); }
+    let d;
+    if (cut.mode === "front") d = hand.start.depth + (at[1] - hand.start.y) / pose.s / Math.abs(b - a);
+    else { const hp = toHeadSpace(at[0], at[1]); d = ((cut.mode === "top" ? hp[1] : hp[0]) - a) / (b - a); }
+    cut.depth = clamp(d, 0, 1); $("depth").value = Math.round(cut.depth * 1000); updateCut();
+  }
+  hand.pinching = is;
+}
+
+/* ---------- camera ---------- */
+let stream = null, busy = false, frameNo = 0;
+const PHONE = matchMedia("(pointer:coarse)").matches;
+function stopCamera(msg) {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; video.srcObject = null; mode = "demo"; shownFrame = null; faceLm = null; hand.pinching = false; $("pinch").style.display = "none";
+  bg.visible = false; if (dots) dots.visible = false; stage.classList.remove("cam"); resize();
+  $("camBtn").textContent = "Start camera"; $("camBtn").disabled = false; $("camBtn").classList.add("primary"); $("dotsBtn").hidden = true;
+  $("hudMode").textContent = "demo mode"; $("hudMode").className = ""; $("intro").classList.remove("dim");
+  setStatus(msg || "Camera stopped. This is the demo head again.");
+}
+function startCamera() {
+  if (mode === "camera") { stopCamera(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setStatus("This browser cannot open a camera here. The demo head still works."); return; }
+  $("camBtn").disabled = true; setStatus("Opening the camera and loading the face tracker.");
+  const camP = navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  const trP = initTrackers(); trP.catch(() => {});
+  camP.then(st => {
+    stream = st;
+    return trP.then(() => { video.srcObject = st; return video.play(); }).then(() => {
+      mode = "camera"; pose.seen = 0; pose.opacity = 0;
+      stage.classList.add("cam"); resize();
+      if (!bgTex) { bgTex = new THREE.Texture(frames[0]); bgTex.minFilter = bgTex.magFilter = THREE.LinearFilter; bgTex.generateMipmaps = false; bgMat.uniforms.uMap.value = bgTex; }
+      bg.visible = true; layoutBackdrop();
+      $("camBtn").disabled = false; $("camBtn").textContent = "Stop camera"; $("camBtn").classList.remove("primary"); $("dotsBtn").hidden = false;
+      $("hudMode").textContent = "\u25cf camera live"; $("hudMode").className = "live"; $("intro").classList.add("dim");
+      faceShown = true; faceChangedAt = performance.now(); setStatus("Face the camera. Pinch thumb and index finger and drag to move the cut.");
+      trackLoop();
+    }, () => stopCamera("The face tracker could not load on this page. The demo head still works."));
+  }, e => {
+    $("camBtn").disabled = false;
+    setStatus((e && e.name === "NotFoundError" ? "No camera was found." : "The camera is not available here.") + " The demo head still works.");
+  });
+}
+function trackLoop() {
+  if (mode !== "camera") return;
+  if (!busy && video.readyState >= 2 && video.videoWidth) {
+    busy = true; const t0 = performance.now();
+    const fc = frames[frameIdx = 1 - frameIdx];
+    if (fc.width !== video.videoWidth || fc.height !== video.videoHeight) { fc.width = video.videoWidth; fc.height = video.videoHeight; layoutBackdrop(); }
+    fc.getContext("2d").drawImage(video, 0, 0); pendingFrame = fc;
+    const doHands = (frameNo++ % (PHONE ? 3 : 2)) === 0 && cut.mode !== "off";
+    faceTracker.send({ image: fc }).then(() => doHands ? handTracker.send({ image: fc }) : null)
+      .then(() => { inferMs += (performance.now() - t0 - inferMs) * 0.2; busy = false; }, () => { busy = false; });
+  }
+  requestAnimationFrame(trackLoop);
+}
+
+/* ---------- controls ---------- */
+function press(id, on) { $(id).setAttribute("aria-pressed", String(on)); }
+function setAuto(on) { cut.auto = on; press("autoBtn", on); if (on) autoT0 = performance.now() - Math.asin(clamp(cut.depth * 2 / 0.86 - 1, -1, 1)) / (2 * Math.PI) * AUTO_MS; }
+const CUT_HINT = {
+  off: "No cut. This is the plain see-through skull.",
+  front: "Front cut. Pinch and drag down to go deeper, up to come back.",
+  top: "Top cut. Nod forward to look down into it. Pinch and the cut goes to the height of your hand.",
+  side: "Side cut. Turn your head to see the cross section. Pinch and the cut goes where your hand is."
+};
+const DEMO_VIEW = { off: [0.45, -0.14], front: [0.45, -0.14], top: [0.35, -0.62], side: [1.05, -0.05] };
+function setCut(m, quiet) {
+  cut.mode = m; ["Off", "Front", "Top", "Side"].forEach(n => press("cut" + n, n.toLowerCase() === m)); $("depth").disabled = m === "off"; updateCut();
+  if (quiet) return;
+  if (mode === "demo") { demo.yaw = DEMO_VIEW[m][0]; demo.pitch = DEMO_VIEW[m][1]; demo.idleSince = performance.now(); setStatus(CUT_HINT[m].split(". ")[0] + ". Drag to turn the demo head."); }
+  else setStatus(CUT_HINT[m]);
+}
+const AUTO_MS = 7000; let autoT0 = performance.now();
+$("camBtn").addEventListener("click", startCamera);
+$("skullBtn").addEventListener("click", () => { show.skull = !show.skull; press("skullBtn", show.skull); });
+$("brainBtn").addEventListener("click", () => { show.brain = !show.brain; press("brainBtn", show.brain); });
+$("dotsBtn").addEventListener("click", () => { show.dots = !show.dots; press("dotsBtn", show.dots); });
+$("autoBtn").addEventListener("click", () => { if (cut.mode === "off") setCut("front"); setAuto(!cut.auto); });
+["Off", "Front", "Top", "Side"].forEach(n => $("cut" + n).addEventListener("click", () => setCut(n.toLowerCase())));
+$("depth").addEventListener("input", e => { cut.depth = e.target.value / 1000; setAuto(false); updateCut(); });
+
+stage.addEventListener("pointerdown", e => {
+  if (mode !== "demo") return;
+  demo.dragging = true; demo.last = [e.clientX, e.clientY]; try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+});
+stage.addEventListener("pointermove", e => {
+  if (!demo.dragging) return;
+  demo.yaw = clamp(demo.yaw + (e.clientX - demo.last[0]) * 0.008, -1.5, 1.5);
+  demo.pitch = clamp(demo.pitch - (e.clientY - demo.last[1]) * 0.006, -1.0, 1.0);
+  demo.last = [e.clientX, e.clientY]; demo.idleSince = performance.now();
+});
+const endDrag = () => { demo.dragging = false; demo.idleSince = performance.now(); };
+stage.addEventListener("pointerup", endDrag); stage.addEventListener("pointercancel", endDrag);
+
+/* ---------- recording ---------- */
+let recorder = null, recChunks = [], recStart = 0, recBlob = null, recName = "", recTimer = 0;
+const REC_TYPES = ["video/mp4;codecs=avc1.42E01E", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+const pad = n => (n < 10 ? "0" : "") + n;
+function recLabel() { const s = Math.floor((performance.now() - recStart) / 1000); $("recBtn").textContent = "Stop " + Math.floor(s / 60) + ":" + pad(s % 60); }
+function startRecording() {
+  if (!window.MediaRecorder || !canvas.captureStream) { setStatus("This browser cannot record video. Chrome on a laptop can."); return; }
+  const type = REC_TYPES.find(t => MediaRecorder.isTypeSupported(t)) || "";
+  let out;
+  try { out = canvas.captureStream(30); recorder = new MediaRecorder(out, type ? { mimeType: type, videoBitsPerSecond: 6000000 } : undefined); }
+  catch (e) { recorder = null; setStatus("Recording could not start in this browser."); return; }
+  recChunks = []; recBlob = null; $("saveBtn").hidden = true;
+  recorder.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+  recorder.onstop = () => {
+    clearInterval(recTimer); clearTimeout(recorder.cap); out.getVideoTracks().forEach(t => t.stop());
+    const mime = recorder.mimeType || type || "video/webm", d = new Date();
+    recBlob = new Blob(recChunks, { type: mime.split(";")[0] }); recChunks = []; recorder = null;
+    recName = "xray-mirror-" + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + (mime.includes("mp4") ? ".mp4" : ".webm");
+    const b = $("recBtn"); b.classList.remove("rec"); press("recBtn", false); b.textContent = "Record";
+    if (!recBlob.size) { setStatus("Nothing was captured. Try recording again."); return; }
+    $("saveBtn").hidden = false; saveRecording();
+  };
+  recorder.start(1000); recStart = performance.now(); recorder.cap = setTimeout(() => recorder && recorder.stop(), 5 * 60 * 1000);
+  $("recBtn").classList.add("rec"); press("recBtn", true); recLabel(); recTimer = setInterval(recLabel, 500);
+  setStatus("Recording the stage. Press Stop when you are done. A take stops by itself after five minutes.");
+}
+function saveRecording() {
+  if (!recBlob) return;
+  const url = URL.createObjectURL(recBlob), a = document.createElement("a");
+  a.href = url; a.download = recName; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  setStatus("Saved " + recName + " to your Downloads folder. Press Save recording if it did not appear.");
+}
+$("photoBtn").addEventListener("click", () => {
+  renderer.render(scene, camera);                 // draw, then read the picture straight away
+  canvas.toBlob(b => {
+    if (!b) { setStatus("The photo could not be taken in this browser."); return; }
+    const d = new Date(), name = "xray-mirror-" + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + ".png";
+    const url = URL.createObjectURL(b), a = document.createElement("a");
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    setStatus("Saved " + name + " to your Downloads folder.");
+  }, "image/png");
+});
+$("recBtn").addEventListener("click", () => { if (recorder) { if (recorder.state !== "inactive") recorder.stop(); } else startRecording(); });
+$("saveBtn").addEventListener("click", saveRecording);
+
+/* ---------- drawing ---------- */
+function resize() {
+  const r = stage.getBoundingClientRect(); W = Math.max(1, r.width); H = Math.max(1, r.height);
+  DPR = Math.min(PHONE ? 1.5 : 2, window.devicePixelRatio || 1); if (mode === "camera") DPR = Math.min(DPR, 1280 / W);
+  renderer.setPixelRatio(DPR); renderer.setSize(W, H, false);
+  camera.projectionMatrix.set(-2 / W, 0, 0, 1,  0, -2 / H, 0, 1,  0, 0, 1 / ZR, 0,  0, 0, 0, 1);   // the minus on x is the mirror
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  if (bg && mode === "camera") layoutBackdrop();
+}
+let lastFrame = performance.now(), hudAt = 0, faceShown = true, faceChangedAt = 0;
+function frame(now) {
+  const dt = now - lastFrame; lastFrame = now; if (dt > 0) fps += (1000 / dt - fps) * 0.08;
+  U.uTime.value = now / 1000;
+  if (ready) {
+    if (mode === "demo") {                      // a calm head that sways a little until you drag it
+      const idle = !demo.dragging && now - demo.idleSince > 2500, sway = idle ? Math.sin(now / 2600) * 0.16 : 0;
+      const s = Math.min(W / 250, H / 295);
+      pose.s = s; pose.q = quatMul(quatFromEuler(-(demo.yaw + sway), -demo.pitch, 0), Q_BASE);
+      pose.t = [W * (W > 700 ? 0.56 : 0.5), H * 0.50 + 8 * s, 0]; pose.opacity = 1; U.uCam.value = 0;
+    } else {
+      const visible = now - pose.seen < 500;
+      if (visible !== faceShown && now - faceChangedAt > 1200) { faceShown = visible; faceChangedAt = now; setStatus(visible ? CUT_HINT[cut.mode] : "Looking for a face. Face the camera in good light."); }
+      pose.opacity += ((visible ? 1 : 0) - pose.opacity) * 0.2; U.uCam.value = 1;
+      dots.visible = show.dots && visible;
+    }
+    if (cut.auto && cut.mode !== "off" && !hand.pinching) {
+      cut.depth = 0.5 * 0.86 * (1 + Math.sin((now - autoT0) / AUTO_MS * 2 * Math.PI)) + 0.04; $("depth").value = Math.round(cut.depth * 1000); updateCut();
+    }
+    const R = quatToMat(pose.q), s = pose.s, t = pose.t;
+    head.matrix.set(s*R[0][0], s*R[0][1], s*R[0][2], t[0],  s*R[1][0], s*R[1][1], s*R[1][2], t[1],  s*R[2][0], s*R[2][1], s*R[2][2], t[2],  0, 0, 0, 1);
+    head.matrixWorldNeedsUpdate = true;
+    U.uFade.value = pose.opacity;
+    head.visible = pose.opacity > 0.01;
+    skull.visible = show.skull; brain.visible = show.brain;
+    ringMat.opacity = 0.55 * pose.opacity;
+    if (now - hudAt > 250) {
+      hudAt = now; const a = headAngles(pose.q), say = (v, pos, neg) => { const r = Math.round(v); return Math.abs(r) + "\u00b0" + (r === 0 ? "" : " " + (r > 0 ? pos : neg)); };
+      $("hYaw").textContent = say(a.yaw, "left", "right"); $("hPitch").textContent = say(a.pitch, "down", "up"); $("hRoll").textContent = say(a.roll, "right", "left");
+      $("hCut").textContent = cut.mode === "off" ? "off" : cut.mode + " " + Math.round(Math.abs(cutOffset() - cutRange(cut.mode)[0])) + " mm";
+      $("hudStats").textContent = (mode === "camera" ? Math.round(inferMs) + " ms \u00b7 " : "") + Math.round(fps) + " fps";
+    }
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- start ---------- */
+makeBackdrop(); resize();
+if (window.ResizeObserver) new ResizeObserver(resize).observe(stage); else addEventListener("resize", resize);
+requestAnimationFrame(frame);
+window.__xm = { fitSimilarity, quatToMat, quatFromEuler, quatMul, headAngles, onFace, onHands, pose, cut, cover, Q_BASE, get meta() { return meta; }, get ready() { return ready; }, get mode() { return mode; }, setMode: m => { mode = m; }, video, toHeadSpace, frames, initTrackers, get trackerState() { return trackerState; }, get faceTracker() { return faceTracker; }, get layers() { return { matte, brain, skull, slice }; } };
+if (!renderer.capabilities.isWebGL2 || !window.DecompressionStream) setStatus("This browser is too old to draw the scan. Try a current version of Chrome, Edge or Safari.");
+else loadAssets().then(() => { setCut("front", true); setAuto(true); setStatus("Drag to turn the demo head, or start the camera."); },
+  () => setStatus("The scan data could not load. Check your connection and reload the page."));
+</script>
+</body>
+</html>

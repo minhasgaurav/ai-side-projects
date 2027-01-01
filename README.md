@@ -11,6 +11,7 @@ Live versions: https://gauravminhas.com/lab/
 | Project | What it is | Live | Code |
 |---|---|---|---|
 | Air strings | An instrument you play with bare hands in front of a webcam | [Open](https://gauravminhas.com/lab/air-strings/) | [air-strings/](air-strings/) |
+| X-ray mirror | A see-through skull and brain that follow your face, with a cut you move by hand | [Open](https://gauravminhas.com/lab/xray-mirror/) | [xray-mirror/](xray-mirror/) |
 
 More are on the way.
 
@@ -22,7 +23,8 @@ learned so a non-engineer can follow it.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The code is MIT licensed. See [LICENSE](LICENSE). Data files derived from third-party sources keep their
+original terms, listed in each project's README.
 
 Gaurav Partap Singh Minhas
 https://gauravminhas.com
